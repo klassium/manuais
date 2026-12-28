@@ -71,11 +71,11 @@ roda|wheel|rueda
 farol,farois|headlamp,headlight|faro
 farolim|tail lamp,rear lamp,combination lamp|luz trasera
 lampada,luz|lamp,bulb,light|luz
-para-choque,para choque|bumper|parachoques
+para-choque,para choque,parachoque|bumper|parachoques
 guarda-lama,guarda lama|fender|guardabarros,aleta
 capo|hood,bonnet|capo
 porta bagage,mala,bagageira|tailgate,luggage,trunk,back door|porton,maletero
-forra da porta,forro da porta,painel da porta|door trim,door panel|panel de la puerta
+forra da porta,forro da porta,painel da porta,painel porta,quartela|door inner protector,door protector,door trim,door inner panel,door lining,door guard,door panel|panel de la puerta,guarnecido de puerta
 porta|door|puerta
 fechadura|lock|cerradura
 vidro,janela|window,glass|cristal,ventanilla
@@ -87,6 +87,24 @@ banco|seat|asiento
 cinto|seat belt|cinturon
 airbag|airbag,srs|airbag
 tablier,painel de instr|instrument panel,dashboard|tablero
+forra da mala,forro da mala,forra do porta bagage,forra da bageira|back door inner protector,back door lower protector,back door protector,tailgate trim,back door trim|panel del porton
+forra,forro,revestimento|inner protector,protector,trim panel,interior trim,trim,lining,guard plate|guarnecido,revestimiento
+forra do teto,forro do teto,teto interior|headliner,roof lining,ceiling|techo interior
+consola central,consola|center console,console,auxiliary fascia|consola
+amortecedor da mala,amortecedores da mala,braco da mala|support rod,back door gas spring,balance bar|amortiguador del porton
+amortecedor do capo,mola do capo|hood gas spring,gas spring|amortiguador del capo
+altifalante,coluna de som,colunas,subwoofer|woofer,speaker,tweeter|altavoz
+borracha da porta,vedante da porta|door weatherstrip,door frame weatherstrip,door weather bar|burlete de puerta
+vedante,borracha|weatherstrip,seal|burlete,junta
+plastico da porta,tela da porta|sealing board,waterproof film|lamina de puerta
+dobradica|hinge|bisagra
+limitador da porta|door check|limitador de puerta
+fechadura da porta,trinco|door lock,latch|cerradura de puerta
+botao da mala,interruptor da mala|back door switch,back door opener switch|interruptor del porton
+elevador do vidro,elevador de vidro|window regulator,glass regulator,window lifter|elevalunas
+puxador,macaneta|door handle,handle|manija,tirador
+cava da roda,guarda lamas interior|fender liner,wheel house|guardabarros interior
+resguardo do motor,protecao do motor|engine guard,lower guard,underbody|protector inferior
 ar condicionado|air conditioning,air conditioner,a c|aire acondicionado
 gas do ar|refrigerant,r134a,r1234yf|refrigerante
 compressor|compressor|compresor
@@ -120,4 +138,4 @@ porca|nut|tuerca
 *esquerd|left|izquierd
 *direit|right|derech
 `;
-export const VAZIAS = new Set("a o as os um uma uns umas de do da dos das no na nos nas em ao aos e ou que qual quais como onde quando quanto quantos quanta se para por com sem é e esta este isto isso ser fazer faz preciso quero saber tenho tem ha carro viatura me meu minha the of to in on for and how what is el la los las del en con cual donde omoda jaecoo passo passos ver mostra mostrar".split(" "));
+export const VAZIAS = new Set("interna interno interior externa externo exterior procura procurar encontra encontrar explica explicar instrucoes procedimento completo completa peca a o as os um uma uns umas de do da dos das no na nos nas em ao aos e ou que qual quais como onde quando quanto quantos quanta se para por com sem é e esta este isto isso ser fazer faz preciso quero saber tenho tem ha carro viatura me meu minha the of to in on for and how what is el la los las del en con cual donde omoda jaecoo passo passos ver mostra mostrar".split(" "));

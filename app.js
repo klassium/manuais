@@ -1,4 +1,4 @@
-import { GLOSSARIO, VAZIAS } from "./glossario.js";
+import { norm, grupos, marcasDe, conta, linhasDe, criarIndice, abrirIndice, procurarSeccoes, zonas, VERSAO_INDICE } from "./indice.js";
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -8,13 +8,14 @@ const el = (tag, props = {}, ...kids) => {
 };
 const CARROS = ["Omoda 9", "Jaecoo 7", "Jaecoo 5"];
 const MAX_PAGINAS = 6;                // páginas enviadas ao Claude por pergunta
-const MAX_LETRAS = 2000;              // letras por página enviada
+const MAX_LETRAS = 3000;              // letras por página enviada
 const MAX_MEMORIA = 2;                // perguntas anteriores que o Claude relê
 const num = n => Math.round(n).toLocaleString("pt-PT");
+const pag = (m, p) => String(p + (m?.desv || 0));   // número impresso no manual
 
 let carros = [...CARROS], carro = "Todos", perguntas = [];
 const manuais = new Map();            // id -> {id, carro, nome, paginas, tamanho}
-const textos = new Map();             // id -> [{t: texto, n: texto normalizado}]
+const textos = new Map();             // id -> índice aberto {pags, sec}
 const abertas = new Set();
 let sample = null, corte = null, ocupado = false;
 
@@ -51,73 +52,19 @@ async function apagar(s, k) {
 }
 
 /* ---------- texto e pesquisa (sem tokens) ---------- */
-const norm = s => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-  .replace(/[^a-z0-9.,]+/g, " ").replace(/[.,](?!\d)/g, " ").replace(/\s+/g, " ").trim() + " ";
-
-const GLOSSAS = GLOSSARIO.trim().split("\n").flatMap(l => {
-  const acao = l[0] === "*", [pt, en, es] = l.replace("*", "").split("|");
-  const termos = [...pt.split(","), ...en.split(","), ...es.split(",")].map(x => norm(x).trim());
-  return pt.split(",").map(k => ({ k: norm(k).trim(), termos, peso: acao ? .45 : 1 }));
-}).sort((a, b) => b.k.length - a.k.length);
-
-function grupos(q) {
-  let s = norm(q);
-  const g = [];
-  for (const x of GLOSSAS) {
-    const re = new RegExp(" " + x.k + "[a-z]*(?= )");
-    if (re.test(s)) { s = s.replace(re, " "); if (!g.some(y => y.termos === x.termos)) g.push({ termos: x.termos, peso: x.peso }); }
+async function livro(m) {
+  if (!textos.has(m.id)) {
+    const d = await ler("p", m.id);
+    if (d?.v !== VERSAO_INDICE) return null;
+    textos.set(m.id, abrirIndice(d));
   }
-  for (const w of s.split(" ")) if (w.length > 1 && !VAZIAS.has(w)) {
-    const raiz = w.length > 5 ? w.replace(/(oes|ao|s)$/, "") : w;
-    g.push({ termos: [raiz], peso: 1, solta: w });
-  }
-  return g;
+  return textos.get(m.id);
 }
-function conta(txt, termo) {
-  let n = 0, i = -1; const alvo = " " + termo, curto = termo.length < 4;
-  while ((i = txt.indexOf(alvo, i + 1)) >= 0) if (!curto || txt[i + alvo.length] === " ") n++;
-  return n;
+async function procurar(gs) {
+  const livros = [];
+  for (const m of manuais.values()) if (carro === "Todos" || m.carro === carro) { const ix = await livro(m); if (ix) livros.push({ m, ix }); }
+  return procurarSeccoes(livros, gs);
 }
-async function paginasDe(m) {
-  if (textos.has(m.id)) return textos.get(m.id);
-  const p = await ler("p", m.id);
-  if (!p) return [];
-  const t = p.map(x => ({ t: x, n: norm(x), indice: (x.match(/\.{4,}|(\. ){4,}/g) || []).length > 5 }));
-  textos.set(m.id, t);
-  return t;
-}
-async function procurar(gs, quantos = 12) {
-  const todas = [];
-  for (const m of manuais.values()) if (carro === "Todos" || m.carro === carro)
-    (await paginasDe(m)).forEach((x, i) => todas.push({ m, p: i + 1, x, s: 0, tem: 0 }));
-  if (!todas.length || !gs.length) return [];
-  const media = todas.reduce((a, b) => a + b.x.n.length, 0) / todas.length || 1;
-  const pesoTotal = gs.reduce((a, g) => a + g.peso, 0);
-  for (const g of gs) {
-    g.vistas = 0;
-    const melhor = new Float64Array(todas.length);
-    for (const termo of new Set(g.termos)) {
-      const c = todas.map(d => conta(d.x.n, termo));
-      const df = c.reduce((a, n) => a + (n > 0), 0);
-      if (!df) continue;
-      g.vistas += df;
-      const idf = Math.log(1 + (todas.length - df + .5) / (df + .5));
-      c.forEach((n, i) => {
-        if (!n) return;
-        const d = todas[i], tf = n * 2.2 / (n + 1.2 * (.4 + .6 * d.x.n.length / media));
-        const titulo = conta(d.x.n.slice(0, 260) + " ", termo) ? 1.5 : 1;
-        melhor[i] = Math.max(melhor[i], g.peso * idf * tf * titulo);
-      });
-    }
-    melhor.forEach((v, i) => { if (v) { todas[i].s += v; todas[i].tem += g.peso; } });
-  }
-  for (const d of todas) d.s *= (d.tem / pesoTotal) * (d.x.indice ? .3 : 1);
-  return todas.filter(d => d.s > 0).sort((a, b) => b.s - a.s).slice(0, quantos);
-}
-const marcasDe = gs => {
-  const f = gs.filter(g => g.peso >= 1);
-  return (f.length ? f : gs).flatMap(g => g.termos);
-};
 // Pedaço da página com mais palavras procuradas
 function janela(texto, termos, tam) {
   if (texto.length <= tam) return texto;
@@ -174,22 +121,13 @@ async function desenhar(id, n, canvas, largura, marcas = [], trecho = "") {
   await pg.render({ canvas: tela, canvasContext: tela.getContext("2d"), viewport: vp }).promise;
   const c = tela.getContext("2d");
   c.globalCompositeOperation = "multiply"; c.fillStyle = "#ffe14a";
-  const lib = await biblioteca(), tr = norm(trecho).trim();
-  for (const it of await itens(pg)) {
-    if (!it.str?.trim()) continue;
-    const s = norm(it.str), limpo = s.trim(), faixas = [];
-    if (tr.length > 5 && limpo.length > 5 && (s.includes(tr) || tr.includes(limpo))) faixas.push([0, s.length]);
-    else for (const t of marcas) for (let i = -1; (i = s.indexOf(" " + t, i + 1)) >= 0;)
-      if (t.length > 3 || s[i + t.length + 1] === " ") faixas.push([i, i + t.length + 1]);
-    if (!faixas.length) continue;
+  const lib = await biblioteca();
+  for (const [it, a, b] of zonas(await itens(pg), marcas, trecho)) {
     const m = lib.Util.transform(vp.transform, it.transform), alt = Math.hypot(m[2], m[3]);
-    const larg = it.width * escala;
+    c.font = `${alt}px Helvetica, Arial, sans-serif`;   // as letras não têm todas a mesma largura
+    const mede = f => c.measureText(it.str.slice(0, Math.round(f * it.str.length))).width, larg = it.width * escala / (mede(1) || 1);
     c.save(); c.translate(m[4], m[5]); c.rotate(Math.atan2(m[1], m[0]));
-    let fim = -1;
-    for (const [a, b] of faixas.sort((x, y) => x[0] - y[0])) {
-      const i = Math.max(a, fim); if (b <= i) continue; fim = b;
-      c.fillRect(larg * i / s.length, -alt * .95, larg * (b - i) / s.length, alt * 1.2);
-    }
+    c.fillRect(larg * mede(a), -alt * .95, larg * (mede(b) - mede(a)), alt * 1.2);
     c.restore();
   }
   canvas.width = tela.width; canvas.height = tela.height;
@@ -198,6 +136,43 @@ async function desenhar(id, n, canvas, largura, marcas = [], trecho = "") {
 }
 
 /* ---------- juntar manuais ---------- */
+async function marcadoresDe(doc) {   // o índice lateral do PDF, quando existe
+  const out = [];
+  try {
+    const fila = [...(await doc.getOutline() ?? [])];
+    while (fila.length && out.length < 5000) {
+      const n = fila.shift(); fila.unshift(...(n.items ?? []));
+      try {
+        const d = typeof n.dest === "string" ? await doc.getDestination(n.dest) : n.dest;
+        if (d?.[0] != null) out.push({ t: n.title, p: (typeof d[0] === "object" ? await doc.getPageIndex(d[0]) : d[0]) + 1 });
+      } catch {}
+    }
+  } catch {}
+  return out;
+}
+async function lerManual(doc, frase) {
+  const pags = []; let letras = 0;
+  for (let i = 1; i <= doc.numPages; i++) {
+    const pg = await doc.getPage(i), ls = linhasDe(await itens(pg));
+    for (const l of ls) letras += l.t.length;
+    pags.push(ls); pg.cleanup();
+    if (i % 5 === 0 || i === doc.numPages) progresso(`${frase}: página ${num(i)} de ${num(doc.numPages)}. Deixa o ecrã ligado.`, i / doc.numPages);
+  }
+  return { ix: criarIndice(pags, await marcadoresDe(doc)), letras };
+}
+// Manuais metidos com uma versão antiga da app: volta a ler, sem ser preciso juntá-los outra vez
+async function atualizarIndices() {
+  for (const m of [...manuais.values()]) {
+    if ((await ler("p", m.id))?.v === VERSAO_INDICE) continue;
+    const f = await ler("b", m.id); if (!f) continue;
+    ocupado = true; desenharTudo();
+    try {
+      const doc = await abrirPdf(f), { ix } = await lerManual(doc, `A melhorar a pesquisa em ${m.nome}`);
+      await doc.loadingTask.destroy(); await guardar("p", m.id, ix); m.desv = ix.desv; await guardar("m", m.id, m); textos.delete(m.id);
+    } catch (e) { avisar(`Não consegui voltar a ler “${m.nome}”. Tira-o e junta-o outra vez.`); }
+  }
+  progresso(null); ocupado = false; desenharTudo();
+}
 let alvo = "";
 function avisar(...linhas) { $("msg").replaceChildren(...linhas.map(l => el("p", { textContent: l })), el("button", { type: "button", textContent: "Percebi", onclick: () => avisar() })); $("msg").hidden = !linhas.length; }
 function progresso(texto, f) { $("job").hidden = texto == null; if (texto != null) { $("jt").textContent = texto; $("jb").style.width = Math.round(f * 100) + "%"; } }
@@ -221,19 +196,12 @@ async function juntar(ficheiros, nomeCarro) {
         else { await guardar("b", igual.id, f); docs.delete(igual.id); }
         continue;
       }
-      const doc = await abrirPdf(f), pags = [];
-      let letras = 0;
-      for (let i = 1; i <= doc.numPages; i++) {
-        const pg = await doc.getPage(i);
-        const t = (await itens(pg)).map(x => (x.str ?? "") + (x.hasEOL ? "\n" : "")).join("").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
-        letras += t.length; pags.push(t); pg.cleanup();
-        if (i % 5 === 0 || i === doc.numPages) progresso(`${nome}: página ${num(i)} de ${num(doc.numPages)}. Deixa o ecrã ligado.`, i / doc.numPages);
-      }
+      const doc = await abrirPdf(f), { ix, letras } = await lerManual(doc, nome);
       await doc.loadingTask.destroy();
-      if (letras / pags.length < 40) avisos.push(`“${nome}” parece digitalizado (fotos de páginas). Dá para ver, mas não para procurar o texto.`);
-      const m = { id: crypto.randomUUID(), carro: nomeCarro, nome, paginas: pags.length, tamanho: f.size, criado: Date.now() };
+      if (letras / doc.numPages < 40) avisos.push(`“${nome}” parece digitalizado (fotos de páginas). Dá para ver, mas não para procurar o texto.`);
+      const m = { id: crypto.randomUUID(), carro: nomeCarro, nome, paginas: ix.pags.length, desv: ix.desv, tamanho: f.size, criado: Date.now() };
       const ficou = await guardar("b", m.id, f);
-      await guardar("p", m.id, pags);
+      await guardar("p", m.id, ix);
       manuais.set(m.id, m);
       desenharTudo();
       if (!ficou) avisos.push(`Não há espaço para guardar “${nome}” neste aparelho. Funciona até fechares a página.`);
@@ -297,9 +265,9 @@ function desenharTudo() {
 
 /* Páginas do manual dentro da conversa: só desenha as que estão à vista, para poupar memória */
 const olho = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? e.target.abrir?.() : e.target.fechar?.()), { root: $("chat"), rootMargin: "500px 0px" });
-function folha(r, marcas, ja) {
+function pagina(r, marcas) {
   const m = r.m, area = el("button", { type: "button", className: "sheet" });
-  area.setAttribute("aria-label", `Ampliar página ${r.p}`);
+  area.setAttribute("aria-label", `Ampliar página ${pag(m, r.p)}`);
   let estado = "";
   area.abrir = async () => {
     if (estado) return;
@@ -322,21 +290,18 @@ function folha(r, marcas, ja) {
     const t = area.querySelector("canvas"); if (t) t.width = t.height = 0;
     area.replaceChildren(); estado = "";
   };
-  const s = el("section", { className: "pg" }, el("header", {}, el("div", {}, el("h3", { textContent: `${m.carro}, página ${num(r.p)}` }), el("small", { textContent: m.nome }))));
-  if (ja) { s.append(area); olho.observe(area); }
-  else {
-    const b = el("button", { type: "button", textContent: "Ver página", onclick: () => { b.remove(); s.append(area); olho.observe(area); } });
-    s.append(excerto(r.x.t, marcas), b);
-  }
-  return s;
+  olho.observe(area);
+  return area;
 }
-function excerto(texto, marcas) {
-  const t = janela(texto, marcas, 230).replace(/\s+/g, " "), p = el("p", { className: "snip" });
-  const usar = marcas.filter(x => x.length > 2).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[\\s-]+"));
-  let i = 0;
-  if (usar.length) for (const a of t.matchAll(new RegExp("\\b(" + usar.join("|") + ")", "gi"))) { p.append(t.slice(i, a.index), el("mark", { textContent: a[0] })); i = a.index + a[0].length; }
-  p.append(t.slice(i));
-  return p;
+function folha(r, marcas) {
+  return el("section", { className: "pg" }, el("header", {}, el("div", {}, el("h3", { textContent: `${r.m.carro}, página ${pag(r.m, r.p)}` }), el("small", { textContent: r.m.nome }))), pagina(r, marcas));
+}
+const ondeFica = r => `${r.m.carro}, ${r.fim > r.p ? `páginas ${pag(r.m, r.p)} a ${pag(r.m, r.fim)}` : `página ${pag(r.m, r.p)}`}`;
+// Um procedimento inteiro: título e as páginas todas, seguidas
+function procedimento(r, marcas) {
+  const s = el("section", { className: "pg" }, el("header", {}, el("div", {}, el("h3", { textContent: r.titulo || ondeFica(r) }), el("small", { textContent: `${r.titulo ? ondeFica(r) + ". " : ""}${r.m.nome}` }))));
+  for (let p = r.p; p <= r.fim; p++) s.append(...(r.fim > r.p ? [el("p", { className: "np", textContent: `Página ${pag(r.m, p)}` })] : []), pagina({ m: r.m, p }, marcas));
+  return s;
 }
 // Texto do Claude -> parágrafos, listas, negrito e [n] como atalho para a página
 function escrever(caixa, txt, ref) {
@@ -357,14 +322,14 @@ function escrever(caixa, txt, ref) {
   caixa.replaceChildren(...out);
 }
 const saltar = (msg, i) => msg.querySelectorAll(".pg")[i]?.scrollIntoView({ behavior: suave(), block: "start" });
-const atalho = (msg, pags, n) => pags[n - 1] && el("button", { type: "button", className: "ref", textContent: `pág. ${num(pags[n - 1].p)}`, onclick: () => saltar(msg, n - 1) });
+const atalho = (msg, pags, n) => pags[n - 1] && el("button", { type: "button", className: "ref", textContent: `pág. ${pag(manuais.get(pags[n - 1].m), pags[n - 1].p)}`, onclick: () => saltar(msg, n - 1) });
 
 function balao(q, c) { return el("div", { className: "eu" }, q, c !== "Todos" && el("small", { textContent: c })); }
 function preencher(msg, p, nota) {
   const caixa = el("div", { className: "ele" });
   escrever(caixa, p.txt, n => atalho(msg, p.pags, n));
   const lista = p.pags.map(x => ({ m: manuais.get(x.m) ?? { id: x.m, carro: "Manual retirado", nome: "" }, p: x.p, trecho: x.trecho || "" }));
-  msg.replaceChildren(caixa, ...lista.map(x => folha(x, marcasDe(grupos(p.busca || p.q)), true)), nota ? el("p", { className: "meta", textContent: nota }) : "");
+  msg.replaceChildren(caixa, ...lista.map(x => folha(x, marcasDe(grupos(p.busca || p.q)))), nota ? el("p", { className: "meta", textContent: nota }) : "");
 }
 const noFio = new Map();
 function conversa() {   // junta ao fio o que veio guardado, por ordem, sem mexer no que já lá está
@@ -463,14 +428,12 @@ async function pesquisa(q, sinal) {
   return { gs, rs, gasto, busca };
 }
 function montar(q, c, { gs, rs }, copiar = false) {
-const termos = gs.flatMap(x => x.termos);
-  // As 4 melhores páginas, mais a seguinte das 2 primeiras (os procedimentos costumam continuar)
-  const usar = rs.slice(0, 4);
-  for (const r of rs.slice(0, 2)) {
-    const x = textos.get(r.m.id)?.[r.p];
-    if (x && usar.length < MAX_PAGINAS && !usar.some(u => u.m === r.m && u.p === r.p + 1)) usar.push({ m: r.m, p: r.p + 1, x });
-  }
-  const extratos = usar.map((u, i) => `[${i + 1}] ${u.m.carro}, ${u.m.nome}, pág. ${u.p}\n${janela(u.x.t, termos, MAX_LETRAS)}`).join("\n\n");
+  // O melhor procedimento inteiro; o espaço que sobrar vai para o início dos seguintes
+  const termos = marcasDe(gs), usar = [];
+  const junta = (r, p) => { if (usar.length < MAX_PAGINAS && p <= r.fim && !usar.some(u => u.m === r.m && u.p === p)) usar.push({ m: r.m, p, titulo: r.titulo, x: textos.get(r.m.id).pags[p - 1] }); };
+  for (let p = rs[0].p; p <= rs[0].fim; p++) junta(rs[0], p);
+  for (const r of rs.slice(1, 3)) for (let p = r.p; p < r.p + 2; p++) junta(r, p);
+  const extratos = usar.map((u, i) => `[${i + 1}] ${u.m.carro}, ${u.m.nome}, pág. ${pag(u.m, u.p)}${u.titulo ? `, secção "${u.titulo}"` : ""}\n${janela(u.x.t, termos, MAX_LETRAS)}`).join("\n\n");
   const antes = [...perguntas].sort((a, b) => a.em - b.em).slice(-MAX_MEMORIA).map(p => `Mecânico: ${p.q}\nTu: ${p.txt.replace(/\s*\[\d[\d, ]*\]/g, "").slice(0, 500)}`).join("\n");
   const pede = `És um colega de oficina a conversar com um mecânico. Responde em português de Portugal, direto, com base nos extratos do manual abaixo. Primeiro a resposta, sem introduções nem conversa. Dá toda a informação útil para o trabalho que venha nos extratos: apertos, medidas, quantidades, ferramentas, peças a trocar e ordem dos passos. Frases curtas.
 Regras:
@@ -498,7 +461,13 @@ function novaMensagem(q) {
   return { g, msg };
 }
 function soPaginas(msg, rs, gs, nota) {
-  msg.replaceChildren(el("div", { className: "ele" }, el("p", { textContent: nota })), ...rs.slice(0, 8).map((r, i) => folha(r, marcasDe(gs), i < 2)));
+  const marcas = marcasDe(gs), [um, ...mais] = rs;
+  msg.replaceChildren(el("div", { className: "ele" }, el("p", { textContent: nota })), ...(um ? [procedimento(um, marcas)] : []));
+  if (mais.length) msg.append(el("div", { className: "mais" }, el("h3", { textContent: "Não é isto? Vê também" }), ...mais.map(r => {
+    const b = el("button", { type: "button" }, r.titulo || "Sem título", el("small", { textContent: ondeFica(r) }));
+    b.onclick = () => b.replaceWith(procedimento(r, marcas));
+    return b;
+  })));
 }
 async function perguntar() {
   if (ocupado) { corte?.abort(); return; }
@@ -516,10 +485,10 @@ async function perguntar() {
     const { gs, rs, busca } = achado;
     if (!rs.length) { soPaginas(msg, [], gs, "Não encontrei nada sobre isso nos manuais. Tenta com o nome da peça, ou escolhe outro carro em cima."); return; }
     const { usar, pede } = montar(q, c, achado);
-    msg.replaceChildren(el("div", { className: "ele" }, el("p", { className: "esp", textContent: `A ler as páginas ${usar.map(u => num(u.p)).join(", ")}` })));
+    msg.replaceChildren(el("div", { className: "ele" }, el("p", { className: "esp", textContent: `A ler as páginas ${usar.map(u => pag(u.m, u.p)).join(", ")}` })));
     const caixa = el("div", { className: "ele" });
     let marcado = false;
-    const pintarTexto = () => { marcado = false; if (!ultimo || corte.signal.aborted) return; if (!caixa.isConnected) msg.replaceChildren(caixa); escrever(caixa, ultimo.split("@@")[0].replace(/\[[\d, ]*$/, ""), n => usar[n - 1] && el("span", { className: "esp", textContent: `pág. ${num(usar[n - 1].p)}` })); };
+    const pintarTexto = () => { marcado = false; if (!ultimo || corte.signal.aborted) return; if (!caixa.isConnected) msg.replaceChildren(caixa); escrever(caixa, ultimo.split("@@")[0].replace(/\[[\d, ]*$/, ""), n => usar[n - 1] && el("span", { className: "esp", textContent: `pág. ${pag(usar[n - 1].m, usar[n - 1].p)}` })); };
     const res = await sample(pede, { signal: corte.signal, onText: ({ text }) => { ultimo = text; if (!marcado) { marcado = true; requestAnimationFrame(pintarTexto); } } });
     ultimo = "";
     const [corpo, fim = ""] = res.text.split("@@"), trechos = {}, ordem = [];
@@ -548,9 +517,9 @@ async function soProcurar() {
   ocupado = true; corte = null; desenharTudo();
   try {
     const { gs, rs } = await pesquisa(q);
-    soPaginas(msg, rs, gs, rs.length ? "Encontrei nestas páginas:" : "Não encontrei nada. Tenta com o nome da peça, ou escolhe outro carro em cima.");
+    soPaginas(msg, rs, gs, !rs.length ? "Não encontrei nada. Tenta com o nome da peça, ou escolhe outro carro em cima." : rs[0].certo ? "Encontrei este procedimento:" : "Não encontrei um capítulo só disso. Pode estar noutra parte do manual. O mais próximo é isto:");
     if (rs.length && !sample) {
-      const b = el("button", { type: "button", className: "add", textContent: "Copiar para o Claude" }), { pede } = montar(q, c, { gs, rs }, true);
+      const b = el("button", { type: "button", className: "add", textContent: "Copiar para perguntar ao Claude" }), { pede } = montar(q, c, { gs, rs }, true);
       b.onclick = async () => { try { await navigator.clipboard.writeText(pede); b.textContent = "Copiado. Abre o Claude e cola."; } catch { b.textContent = "O telemóvel não deixou copiar"; } };
       msg.querySelector(".ele").append(b);
     }
@@ -561,7 +530,7 @@ async function soProcurar() {
 const ver = { id: null, p: 1, z: 1, marcas: [], trecho: "", pt: 0 };
 async function pintar() {
   const eu = ++ver.pt, cab = $("vs").clientWidth, total = manuais.get(ver.id)?.paginas ?? ver.p;
-  $("vt").textContent = `${num(ver.p)} de ${num(total)}`;
+  $("vt").textContent = `Página ${pag(manuais.get(ver.id), ver.p)}`;
   $("va").disabled = ver.p <= 1; $("vd").disabled = ver.p >= total;
   $("vc").style.width = cab * ver.z + "px";
   try {
@@ -603,8 +572,13 @@ async function doAparelho() {
 }
 ligacao(); desenharTudo();
 await doAparelho();
-desenharTudo(); conversa();
+desenharTudo(); conversa(); atualizarIndices();
 $("cg").onclick = () => { const k = $("ch").value.trim(); if (k) cofre.pôr("chave", k); cofre.pôr("modelo", $("mo").value); ligacao(); $("cg").textContent = "Guardado"; setTimeout(() => $("cg").textContent = "Guardar", 2000); };
 $("ct").onclick = () => { cofre.pôr("chave", ""); ligacao(); };
 if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $("casa").hidden = false;
-try { navigator.serviceWorker?.register("./sw.js"); } catch {}
+// Quando há versão nova, a app muda sozinha ao abrir
+if ("serviceWorker" in navigator) {
+  const jaTinha = !!navigator.serviceWorker.controller; let feito = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (jaTinha && !feito && !ocupado && !$("q").value) { feito = true; location.reload(); } });
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
