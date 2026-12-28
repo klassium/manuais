@@ -123,6 +123,24 @@ chave|key|llave
 codigo de erro,codigo de avaria,codigos|dtc,trouble code,fault code|codigo de averia
 parafuso|bolt,screw|tornillo,perno
 porca|nut|tuerca
+nao carrega,carregamento,carregar|charging,charge,charger|carga
+barulho,ruido,chia,range|abnormal noise,noise,abnormal sound|ruido
+vibra,vibracao,treme,trepida|vibration,shake,jitter|vibracion
+sobreaquece,aquece demais,temperatura alta|overheat,over temperature,high temperature|sobrecalentamiento
+perde potencia,sem potencia,falta de forca,potencia limitada,modo de emergencia|insufficient power,power limit,limp,reduced power|falta de potencia
+luz do motor,luz motor|malfunction indicator,engine fault,mil|testigo motor
+descarrega,consumo parasita,bateria em baixo|battery drain,quiescent current,dark current,static current|descarga de bateria
+ecra,display|display,screen,head unit|pantalla
+quadro,painel de instrumento|instrument cluster,combination instrument|cuadro
+comunicacao,rede can,can bus|communication,can bus,can network,lost communication|comunicacion
+isolamento,fuga de corrente|insulation,electric leakage|aislamiento
+buzina|horn|claxon
+pisca,piscas|turn signal,hazard|intermitente
+acelerador,pedal|accelerator pedal,pedal|acelerador
+travagem regenerativa,regeneracao|regenerative braking,energy recovery|frenado regenerativo
+bomba abs,abs,esp,controlo de estabilidade|abs,esp,esc|abs,esp
+aquecimento,aquecedor|heater,ptc,heating|calefaccion
+porta de carga,tomada de carga|charging port,charging socket,charging inlet|toma de carga
 *binario,aperto,torque,apertar|tightening torque,torque,n m|par de apriete,par
 *capacidade,quantos litros,quantidade,litros|capacity,filling|capacidad
 *intervalo,revisao,manutencao|maintenance,service interval,interval|mantenimiento

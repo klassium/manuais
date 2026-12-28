@@ -29,6 +29,8 @@ p{margin:0}
 #cab0{display:flex;align-items:center;gap:8px;min-height:44px}
 h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 #go{padding:6px 14px}
+.modo{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--steel);border-radius:8px;padding:4px;margin:6px 0}
+.modo button{background:none;min-height:40px;padding:6px}.modo button[aria-pressed=true]{background:var(--red);color:#fff}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-block:4px}
 .chips button{flex:none;padding:6px 14px;font-weight:500}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -36,6 +38,7 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 </style>
 <header id="top"><div class="in">
   <div id="cab0"><h1>Manuais da oficina</h1><button id="go" type="button">Manuais</button></div>
+  <div class="modo" role="group" aria-label="Ferramenta"><button type="button" id="mp" aria-pressed="true">Procurar</button><button type="button" id="md" aria-pressed="false">Diagnóstico</button></div>
   <div class="chips" id="chips" role="group" aria-label="Carro"></div>
 </div></header>
 <div id="st"><div class="in">
@@ -52,6 +55,11 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 .ele .esp{color:var(--soft)}
 .np{color:var(--soft);font-size:14px;margin:14px 0 5px!important}
 .mais{margin-top:26px}.mais h3{font-size:17px;margin-bottom:4px}.mais>button{display:block;width:100%;text-align:start;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:11px 0}.mais small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+#diag{padding-block:16px 40px}#diag h2{font-size:24px}#diag label{display:block;font-weight:600;margin:14px 0 5px}
+#diag textarea,#diag input{display:block;width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 13px;font-size:16px;line-height:1.4;resize:vertical;min-height:48px}
+#dm{width:100%;min-height:54px;margin-top:12px}#dm[aria-pressed=true]{background:var(--ink);color:var(--bg)}#ds2{color:var(--soft);font-size:14px;margin-top:6px}
+.df{display:flex;gap:8px;margin-top:16px}#dg{flex:1;background:var(--red);color:#fff;min-height:50px}#dh{color:var(--soft);font-size:14px;margin-top:8px}
+#dr>h2{margin:28px 0 6px;font-size:20px}.mods{list-style:none;margin:0;padding:0}.mods li{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.mods b{flex:0 0 58px}
 #ini h2{font-size:26px;margin:14px 0 8px}#ini p{max-width:56ch;margin-bottom:16px}
 #ini div{display:grid;gap:8px}#ini button{text-align:start;min-height:52px}
 #lim{display:block;margin:0 auto;background:none;color:var(--soft);font-weight:500;font-size:14px}
@@ -73,9 +81,23 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 .snip{margin:0 0 10px;max-width:70ch;overflow-wrap:anywhere}mark{background:var(--mark);color:#1d1c1b;padding:0 2px}
 </style>
 <main id="chat"><div class="in">
-  <button id="lim" type="button" hidden>Limpar conversa</button>
+  <section id="diag" hidden>
+    <h2>O que faz o carro?</h2>
+    <button type="button" id="dm" aria-pressed="false">Falar em vez de escrever</button>
+    <p id="ds2" role="status"></p>
+    <label for="dq">Queixa e sintomas</label><textarea id="dq" rows="4" placeholder="Ex.: não carrega em casa, começa e para ao fim de 2 minutos. Só acontece a frio."></textarea>
+    <label for="dl">Luzes ou avisos no painel</label><input id="dl" placeholder="Ex.: tartaruga amarela, aviso do sistema híbrido">
+    <label for="dc">Códigos DTC</label><input id="dc" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Ex.: P0A80, U0100-87">
+    <label for="ds">Por onde começavas, pela tua experiência?</label><textarea id="ds" rows="2" placeholder="Ex.: desconfio do carregador ou da ficha"></textarea>
+    <label for="dt">O que já testaste ou mediste</label><textarea id="dt" rows="2" placeholder="Ex.: 12,4 V na bateria, fusíveis bons, troquei a tomada"></textarea>
+    <div class="df"><button type="button" id="dg">Diagnosticar</button><button type="button" id="dn">Novo caso</button></div>
+    <p id="dh" role="status"></p>
+    <div id="dr" aria-live="polite"></div>
+    <div id="dv" class="mais" hidden><h3>Casos anteriores</h3><div id="dvl"></div></div>
+  </section>
+  <div id="proc"><button id="lim" type="button" hidden>Limpar conversa</button>
   <p id="casa" class="warn" hidden>Primeiro, no Safari, toca em Partilhar e em “Adicionar ao ecrã principal”. Abre a app pelo ícone novo e só aí junta os manuais, senão ficam no Safari.</p><div id="ini"><h2>Pergunta como a um colega</h2><p>Mete aqui os manuais que tens no telemóvel. Depois é só escrever a dúvida: respondo com o que diz o manual e mostro a página.</p><div id="inb"></div></div>
-  <div id="fio" aria-live="polite"></div>
+  <div id="fio" aria-live="polite"></div></div>
 </div></main>
 
 <style>

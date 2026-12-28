@@ -194,6 +194,81 @@ export function procurarSeccoes(livros, gs, quantos = 6) {   // livros: [{m, ix}
   return fim;
 }
 
+/* ---------- diagnóstico ---------- */
+export const MODULOS = {
+  BMS: "gestão da bateria de alta tensão", BCM: "carroçaria", BDM: "carroçaria", BDC: "carroçaria", VCU: "controlo do veículo", HCU: "controlo híbrido", PDCU: "controlo do sistema de potência", ECU: "motor", ECM: "motor", EMS: "motor", TCU: "caixa", DHT: "caixa híbrida", MCU: "motor elétrico", IPU: "inversor", GCU: "gerador", OBC: "carregador de bordo", DCDC: "conversor 12 V", PDU: "distribuição de alta tensão", CCU: "ar condicionado", DCM: "porta", PLG: "porta da mala elétrica", PTG: "porta da mala elétrica",
+  ABS: "travões", ESP: "travões e estabilidade", ESC: "travões e estabilidade", IBS: "travagem eletrónica ou sensor da bateria", EPB: "travão de mão", EPS: "direção", SRS: "airbag", ACU: "airbag", CGW: "gateway, liga as redes CAN", GW: "gateway, liga as redes CAN", ICM: "quadro de instrumentos", IPK: "quadro de instrumentos", HUM: "ecrã central", IHU: "ecrã central", HUT: "ecrã central", TBOX: "telemática", AVM: "câmaras 360", MRR: "radar", FCM: "câmara da frente", ADAS: "assistência à condução", TPMS: "pressão dos pneus", PEPS: "chave e arranque", IMMO: "imobilizador", PTC: "aquecedor", SAS: "ângulo do volante", DSM: "banco", SCM: "coluna de direção", RLS: "chuva e luz",
+};
+export function codigosEm(txt) {
+  const m = new Map();
+  for (const x of txt.toUpperCase().matchAll(/\b([PCBU][0-3][0-9A-F]{3})-?([0-9A-F]{2})?\b/g)) if (/\d.*\d/.test(x[1].slice(1))) m.set(x[1] + (x[2] || ""), { base: x[1], sub: x[2] || "" });
+  return [...m].map(([k, v]) => ({ ...v, nome: v.sub ? `${v.base}-${v.sub}` : v.base }));
+}
+// Códigos ditos em voz alta: "pê zero á oitenta" ou "P 0 A 80" -> P0A80
+const DITO = { p: "P", pe: "P", b: "B", be: "B", c: "C", ce: "C", u: "U", a: "A", ah: "A", d: "D", de: "D", e: "E", f: "F", efe: "F", zero: "0", um: "1", dois: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9", dez: "10", onze: "11", doze: "12", treze: "13", catorze: "14", quinze: "15", dezasseis: "16", dezassete: "17", dezoito: "18", dezanove: "19", vinte: "20", trinta: "30", quarenta: "40", cinquenta: "50", sessenta: "60", setenta: "70", oitenta: "80", noventa: "90", cem: "100" };
+export function codigosDitos(txt) {
+  const t = [...txt.matchAll(/[\p{L}\p{N}]+/gu)].map(m => ({ a: m.index, b: m.index + m[0].length, w: norm(m[0]).trim() }));
+  const vale = w => DITO[w] ?? (/^[0-9][0-9a-f]{0,3}$/.test(w) || /^[pbcu][0-3][0-9a-f]{0,2}$/.test(w) ? w.toUpperCase() : null);
+  let out = "", fim = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (!/^([pbcu]e?|[pbcu][0-3][0-9a-f]{0,2})$/.test(t[i].w)) continue;
+    let s = "", j = i;
+    const dezena = k => /^[2-9]0$/.test(DITO[t[k]?.w] ?? "");   // "vinte e um" = 21
+    for (; j < t.length && (s.length < 5 || (t[j].w === "e" && dezena(j - 1))); j++) {
+      const v = vale(t[j].w); if (v == null) break;
+      if (t[j].w === "e" && dezena(j - 1) && /^[1-9]$/.test(vale(t[j + 1]?.w ?? "") ?? "")) { s = s.slice(0, -1) + vale(t[j + 1].w); j++; continue; }
+      if (s.length >= 5) break;
+      s += v;
+    }
+    if (j > i + 1 && /^[PCBU][0-3][0-9A-F]{3}$/.test(s) && /\d.*\d/.test(s.slice(1))) { out += txt.slice(fim, t[i].a) + s; fim = t[j - 1].b; i = j - 1; }
+  }
+  return out + txt.slice(fim);
+}
+const PASSOS = /possible cause|probable cause|diagnostic procedure|diagnosis procedure|confirmation procedure|trigger condition|setting condition|detection condition|inspection|check |step |causa/g;
+const ESQUEMA = /\b(wiring|circuit|schematic|electrical diagram|electrical schematic|pin definition|pin assignment|terminal|connector|topology|network|esquema)/;
+const TABELA = /\b(symptom|troubleshoot|diagnos|fault|trouble code|malfunction|dtc)/;
+const tira = (m, ix, p, fim, titulo, s, extra) => ({ m, p, fim: Math.min(fim, p + 5), titulo: titulo.replace(/^[\d.]+\s*(?=\D)/, ""), s, x: ix.pags[p - 1], ...extra });
+const semRepetir = (l, n) => { const v = new Set(); return l.sort((a, b) => b.s - a.s).filter(r => { const k = r.m.id + ":" + r.p; return !v.has(k) && v.add(k); }).slice(0, n); };
+
+export function diagnosticar(livros, { codigos, gs }) {
+  // 1. Páginas de cada código: primeiro as que explicam causas e passos, depois as listas
+  const cods = codigos.map(c => {
+    const l = [], cheio = (c.base + c.sub).toLowerCase(), partido = `${c.base} ${c.sub}`.toLowerCase();
+    for (const { m, ix } of livros) ix.pags.forEach((x, i) => {
+      if (x.n.indexOf(" " + c.base.toLowerCase()) < 0) return;
+      const exato = !c.sub || x.n.includes(" " + cheio) || x.n.includes(" " + partido), outros = new Set(x.n.match(/ [pcbu][0-3][0-9a-f]{3}/g)).size;
+      const sec = ix.sec.findLast(s => s.p <= i + 1 && s.fim >= i + 1), noTit = sec && sec.n.includes(c.base.toLowerCase()), passos = Math.min(6, (x.n.match(PASSOS) || []).length);
+      const ini = noTit ? sec.p : i + 1;
+      l.push(tira(m, ix, ini, noTit ? sec.fim : Math.min(ix.pags.length, i + 1 + (outros < 4 ? 2 : 0)), noTit ? sec.t : `${c.nome}${sec?.t ? ", " + sec.t.replace(/^[\d.]+\s*(?=\D)/, "") : ""}`, (exato ? 6 : 1) + (noTit ? 10 : 0) + passos - Math.min(6, outros * .5), { marca: [c.base.toLowerCase()] }));
+    });
+    return { ...c, res: semRepetir(l, 3) };
+  });
+  // 2. Por cada peça ou sintoma: esquema elétrico e tabela de sintomas
+  const esq = [], tab = [], pec = [];
+  for (const g of gs.filter(g => g.tipo === "peca").slice(0, 8)) {
+    for (const { m, ix } of livros) for (const s of ix.sec) {
+      const tE = ESQUEMA.test(s.n), tT = TABELA.test(s.n); if (!tE && !tT) continue;
+      const t = Math.min(1, melhorConta(s.n, g)); let c = 0, mp = s.p, mc = 0;
+      for (let p = s.p; p <= s.fim; p++) { const k = ix.pags[p - 1].indice ? 0 : melhorConta(ix.pags[p - 1].n, g); c += k; if (k > mc) { mc = k; mp = p; } }
+      if (!t && !c) continue;   // os esquemas têm pouco texto: uma menção chega
+      const v = t * 8 + 4 * c / (c + 4), r = tira(m, ix, t || s.fim - s.p < 4 ? s.p : mp, s.fim, s.t, v, { marca: g.termos });
+      if (tE) esq.push(r); else tab.push({ ...r });
+    }
+    const l = procurarSeccoes(livros, [g], 2), certos = l.filter(r => r.certo);
+    pec.push(...(certos.length ? certos : l.slice(0, 1)).map(r => ({ ...r, fim: Math.min(r.fim, r.p + 5), marca: g.termos })));
+  }
+  const esquemas = semRepetir(esq, 5), tabelas = semRepetir(tab, 4), ja = new Set([...esquemas, ...tabelas].map(r => r.m.id + ":" + r.p));
+  const pecas = semRepetir(pec, 6).filter(r => !ja.has(r.m.id + ":" + r.p)).slice(0, 3);
+  // 3. Módulos que aparecem nessas páginas
+  const cont = new Map(), lidas = new Set(), porId = new Map(livros.map(l => [l.m.id, l.ix]));
+  for (const r of [...cods.flatMap(c => c.res), ...esquemas, ...tabelas, ...pecas]) for (let p = r.p; p <= r.fim; p++) {
+    const k = r.m.id + ":" + p; if (lidas.has(k)) continue; lidas.add(k);
+    const aqui = new Set(porId.get(r.m.id).pags[p - 1].t.replace(/DC[-/ ]DC/g, "DCDC").replace(/T-BOX/gi, "TBOX").match(/\b[A-Z]{2,5}\b/g));
+    for (const w of aqui) if (MODULOS[w]) cont.set(w, (cont.get(w) || 0) + 1);
+  }
+  return { codigos: cods, esquemas, tabelas, pecas, modulos: [...cont].sort((a, b) => b[1] - a[1]).slice(0, 8) };
+}
+
 /* ---------- zonas a marcar numa página ---------- */
 // Junta os bocados de texto em linhas e devolve [item, início, fim] (0 a 1) só onde a expressão aparece inteira
 export function zonas(itens, termos, trecho = "") {
