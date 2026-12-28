@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' blob: 'wasm-unsafe-eval';worker-src 'self' blob:;style-src 'self' 'unsafe-inline';img-src 'self' data: blob:;font-src 'self' data: blob:;connect-src 'self' https://api.anthropic.com;base-uri 'none';form-action 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Manuais">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone.png"><link rel="icon" href="icone.png">
+<title>Manuais da oficina</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171717);--ink:light-dark(#1d1c1b,#f1efed);--soft:light-dark(#5b5855,#b5b0ab);--red:light-dark(#c5161d,#8f1218);--redhi:light-dark(#d92a30,#a81c23);--steel:light-dark(#dfe2e4,#26282a);--line:light-dark(#cfd2d4,#3b3e41);--link:light-dark(#b01219,#ff8d8a);--mark:#ffe14a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+.in{width:100%;max-width:860px;margin-inline:auto;padding-inline:14px}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:6px;padding:8px 16px;font-weight:600;cursor:pointer;background:var(--steel)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{border-bottom:1px solid var(--line);padding-block:calc(4px + env(safe-area-inset-top)) 8px;flex:none}
+#cab0{display:flex;align-items:center;gap:8px;min-height:44px}
+h1{font-size:19px;font-weight:700;margin-inline-end:auto}
+#go{padding:6px 14px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-block:4px}
+.chips button{flex:none;padding:6px 14px;font-weight:500}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#st{flex:none;background:var(--steel)}#st .in{padding-block:10px 0}#st:not(:has(.in>:not([hidden]))){display:none}
+</style>
+<header id="top"><div class="in">
+  <div id="cab0"><h1>Manuais da oficina</h1><button id="go" type="button">Manuais</button></div>
+  <div class="chips" id="chips" role="group" aria-label="Carro"></div>
+</div></header>
+<div id="st"><div class="in">
+  <div id="job" hidden><span id="jt" role="status"></span><i><b id="jb"></b></i></div>
+  <div id="msg" role="alert" hidden></div>
+</div></div>
+
+<style>
+#chat{flex:1;overflow-y:auto;overscroll-behavior:contain}
+#fio{padding-block:16px 28px}
+.eu{margin:22px 0 14px auto;width:fit-content;max-width:86%;background:var(--steel);border-radius:14px 14px 3px 14px;padding:10px 14px;overflow-wrap:anywhere}
+.eu small{display:block;font-size:13px;opacity:.9}
+.ele{max-width:70ch;font-size:17px}.ele p{margin:0 0 9px}.ele ul,.ele ol{margin:4px 0 12px;padding-inline-start:24px}.ele li{padding:3px 0 3px 3px}.ele b{font-weight:600}
+.ele .esp{color:var(--soft)}
+#ini h2{font-size:26px;margin:14px 0 8px}#ini p{max-width:56ch;margin-bottom:16px}
+#ini div{display:grid;gap:8px}#ini button{text-align:start;min-height:52px}
+#lim{display:block;margin:0 auto;background:none;color:var(--soft);font-weight:500;font-size:14px}
+.vals{margin:18px 0;display:grid;gap:0;border-top:2px solid var(--ink)}
+.vals div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.vals b{font-weight:700;font-size:20px;text-align:end;white-space:nowrap}
+.steps{padding-inline-start:26px;margin:16px 0;max-width:66ch}.steps li{padding:5px 0 5px 4px}.steps li::marker{font-weight:600}
+.warn{background:light-dark(#fff3b8,#4a3f0c);padding:12px 14px;border-radius:6px;margin:14px 0}.warn p+p{margin-top:6px}
+.ref{all:unset;cursor:pointer;color:var(--link);font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap;padding:6px 2px}
+.ref:focus-visible{outline:3px solid var(--mark)}
+.meta{color:var(--soft);font-size:14px;margin:12px 0 0}
+.meta button{all:unset;cursor:pointer;color:var(--link);text-decoration:underline;padding:8px 4px}
+.pg{margin:16px 0 0;scroll-margin-top:12px}
+.pg header{display:flex;align-items:center;gap:10px;margin-bottom:8px}.pg header div{flex:1}
+.pg h3{font-size:17px}.pg small{color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.sheet{display:block;width:100%;padding:0;background:#fff;border-radius:3px;box-shadow:0 0 0 1px var(--line),0 6px 18px #0002;min-height:120px;overflow:hidden}
+.sheet canvas{display:block;width:100%;height:auto}
+.sheet span{display:block;padding:40px 16px;color:#5b5855;font-weight:500}
+.snip{margin:0 0 10px;max-width:70ch;overflow-wrap:anywhere}mark{background:var(--mark);color:#1d1c1b;padding:0 2px}
+</style>
+<main id="chat"><div class="in">
+  <button id="lim" type="button" hidden>Limpar conversa</button>
+  <p id="casa" class="warn" hidden>Primeiro, no Safari, toca em Partilhar e em “Adicionar ao ecrã principal”. Abre a app pelo ícone novo e só aí junta os manuais, senão ficam no Safari.</p><div id="ini"><h2>Pergunta como a um colega</h2><p>Mete aqui os manuais que tens no telemóvel. Depois é só escrever a dúvida: respondo com o que diz o manual e mostro a página.</p><div id="inb"></div></div>
+  <div id="fio" aria-live="polite"></div>
+</div></main>
+
+<style>
+#cx{flex:none;border-top:1px solid var(--line);background:var(--bg);padding-block:10px calc(8px + env(safe-area-inset-bottom))}
+#cx .l{display:flex;gap:8px;align-items:flex-end}
+#q{flex:1;display:block;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 13px;font-size:17px;line-height:1.35;height:48px;max-height:132px;resize:none}
+#ask{background:var(--red);color:#fff;min-height:48px}
+#cx .m{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft)}#cx .m span{flex:1;text-align:end}
+#find{all:unset;cursor:pointer;color:var(--link);padding:9px 0;font-weight:500;text-decoration:underline;text-underline-offset:3px}#find:disabled{opacity:.5}
+</style>
+<form id="cx"><div class="in"><div class="l"><textarea id="q" rows="1" aria-label="Mensagem" placeholder="Escreve a tua dúvida" enterkeyhint="send"></textarea><button id="ask">Enviar</button></div>
+<div class="m"><button id="find" type="button">Só mostrar páginas (0 tokens)</button><span id="hint" role="status"></span></div></div></form>
+
+<style>
+#gavetas{flex:1;overflow-y:auto;background:var(--steel);padding-block:22px 48px}
+#gavetas h2{font-size:24px;margin-bottom:6px}
+#gavetas .in>p{max-width:62ch;margin-bottom:16px}
+#cab{display:grid;gap:8px}
+.dr{background:var(--bg);border-radius:8px}
+.dr summary{cursor:pointer;padding:14px;display:flex;align-items:baseline;gap:12px}.dr h3{font-size:18px;flex:1}.dr summary span{color:var(--soft);font-size:14px}
+.dr .bd{padding:0 14px 14px}
+.mn{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mn div{flex:1 1 200px;overflow-wrap:anywhere}.mn small{display:block;color:var(--soft);font-size:14px}
+.mn button{padding:8px 12px;font-weight:500}
+.add{width:100%;margin-top:12px;background:var(--red);color:#fff}
+.del{background:none;font-weight:500;color:var(--soft);padding-inline:0}
+#job{background:var(--bg);border-radius:6px;padding:12px 14px;margin-bottom:12px}
+#job i{display:block;height:8px;border-radius:4px;background:var(--steel);margin-top:8px;overflow:hidden}#job i b{display:block;height:100%;width:0;background:var(--red)}
+#msg{background:light-dark(#fff3b8,#4a3f0c);border-radius:6px;padding:12px 14px;margin-bottom:12px}#msg p+p{margin-top:8px}#msg button{margin-top:10px}
+.new{display:flex;gap:8px;margin-top:14px}.new input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--bg)}
+.new button{background:var(--ink);color:var(--bg)}
+.cfg{margin-top:34px}.cfg p{max-width:62ch;margin-bottom:10px}.cfg label{display:block;font-weight:600;margin-top:12px}
+.cfg input,.cfg select{width:100%;min-height:44px;margin-top:4px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--bg);color:inherit;font:inherit}
+.cfg div{display:flex;gap:8px;margin-top:12px}.cfg button{background:var(--bg)}#cg{background:var(--ink);color:var(--bg)}
+</style>
+<section id="gavetas" hidden><div class="in">
+  <h2>Manuais por carro</h2>
+  <p>Escolhe o carro e junta os PDF que tens no telemóvel. Só precisas de o fazer uma vez.</p>
+  <div id="cab"></div>
+  <form class="new" id="nf"><input id="nc" aria-label="Nome do carro" placeholder="Outro carro" maxlength="40"><button>Juntar carro</button></form>
+  <section class="cfg"><h2>Respostas do Claude</h2>
+    <p id="ck"></p>
+    <label for="ch">Chave da API (opcional)</label><input id="ch" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
+    <label for="mo">Modelo</label><select id="mo"><option value="claude-haiku-5-5">Haiku: rápido e o mais barato</option><option value="claude-sonnet-5-6">Sonnet: mais cuidadoso, mais caro</option></select>
+    <div><button type="button" id="cg">Guardar</button><button type="button" id="ct">Tirar chave</button></div></section>
+  <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
+</div></section>
+
+<style>
+#vw{width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#2a2a2b;color:#fff}
+#vw[open]{display:flex;flex-direction:column}
+#vw{padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}#vb{display:flex;align-items:center;gap:6px;padding:8px}#vb span{flex:1;text-align:center;font-weight:600;font-size:15px}
+#vb button{background:#454547;color:#fff;padding:8px 13px;min-width:44px}
+#vs{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}#vs canvas{display:block;margin:auto;background:#fff}
+#vn{display:flex;gap:8px;padding:8px}#vn button{flex:1;background:#454547;color:#fff}
+</style>
+<dialog id="vw" aria-label="Página do manual"><div id="vb"><button id="vm" aria-label="Diminuir">−</button><button id="vp" aria-label="Aumentar">+</button><span id="vt"></span><button id="vx">Fechar</button></div><div id="vs"><canvas id="vc"></canvas></div><div id="vn"><button id="va">Página anterior</button><button id="vd">Página seguinte</button></div></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
