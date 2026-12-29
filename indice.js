@@ -134,7 +134,7 @@ export function criarIndice(paginas, marcadores = []) {   // paginas: [[{t,h}]] 
   const mais = [...dif].sort((a, b) => b[1] - a[1])[0]; if (mais && mais[0] >= 0 && mais[1] >= paginas.length * .5) desv = mais[0];
   return { v: VERSAO_INDICE, desv, pags: paginas.map(ls => ls.map(l => l.t).join("\n")), sec: sec.map(s => [s.t, s.p, s.topo ? 1 : 0]) };
 }
-const separa = t => t.replace(/([a-z]{3})([A-Z][a-z])/g, "$1 $2");   // "MethodPower" -> "Method Power"
+const separa = t => t.replace(/([a-z]{3})([A-Z][a-z])/g, "$1 $2").replace(/([a-z)])([A-Z]{2}\d{5,})/g, "$1 $2");   // "MethodPower" -> "Method Power"
 /* ---------- siglas, conforme o manual ---------- */
 const MIUDAS = new Set(["of", "and", "the", "for", "to", "in", "de", "del", "la", "y", "e", "do", "da"]);
 // "BCM" + ["Body","Control","Module","BMS",...] -> "Body Control Module"; null se as iniciais não baterem certo
@@ -178,25 +178,50 @@ export function porSigla(q, livros) {
   for (const [nome, k] of nomes) if (n.includes(nome)) n = n.replace(nome, ` ${k} `);
   return n.trim() === norm(q).trim() ? q : n.trim();
 }
+// "Body Domain Control Module" tanto pode vir como BCM, BDCM ou outra sigla que o manual dê ao mesmo nome
+const irmas = (nome, livros) => {
+  const n = norm(nome), ini = nome.split(/[ -]/).filter(w => w && !MIUDAS.has(w.toLowerCase())).map(w => w[0]).join("").toLowerCase();
+  return [...(ini.length > 2 ? [ini] : []), ...livros.flatMap(({ ix }) => [...ix.siglas].filter(([, l]) => l.some(x => norm(x) === n)).map(([k]) => k))];
+};
 // Junta a cada sigla o nome que ESTE manual lhe dá (vale mais do que o glossário geral)
 export function comSiglas(gs, livros) {
   return gs.map(g => {
     if (g.tipo !== "peca" || g.termos[0].includes(" ")) return g;
     const k = g.solta ?? g.termos[0], nomes = [...new Set(livros.flatMap(({ ix }) => ix.siglas.get(k) ?? []))];
-    return nomes.length ? { ...g, solta: undefined, termos: [k, ...new Set(nomes.map(x => norm(x).trim()))], sigla: `${k.toUpperCase()} = ${nomes.join(" ou ")}` } : g;
+    return nomes.length ? { ...g, solta: undefined, termos: [...new Set([k, ...nomes.flatMap(x => irmas(x, livros)), ...nomes.map(x => norm(x).trim())])], sigla: `${k.toUpperCase()} = ${nomes.join(" ou ")}` } : g;
   });
+}
+/* ---------- capítulos ---------- */
+// O manual repete "2.3 System Schematic Diagram" em todos os sistemas: o que distingue é o capítulo, "2 Tire Pressure Monitoring System"
+function lerCapitulos(pags, sec) {
+  const ls = [], out = [];
+  pags.forEach((x, i) => { if (!x.indice) x.t.split("\n").forEach((t, o) => ls.push({ t: t.trim(), p: i + 1, o })); });
+  ls.forEach((l, i) => {
+    const m = l.t.match(/^(\d{1,2})\.1(?![.\d])\s*[A-ZÀ-Ý]/); if (!m) return;
+    const re = new RegExp(`^${m[1]}(?![.\\d])\\s*([A-ZÀ-Ý][A-Za-zÀ-ÿ].{2,90})$`); let a = null;
+    for (let k = i - 1; k >= 0 && k > i - 25 && !a; k--) { const x = ls[k].t.match(re); if (x && !/[.;:,]$/.test(x[1])) a = { p: ls[k].p, o: ls[k].o, t: x[1] }; }
+    if (!a) { const s = sec.findLast(s => s.t && s.p <= l.p && s.p >= l.p - 1 && !/^\d+\.\d/.test(s.t)); if (s) a = { p: s.p, o: 0, t: s.t.replace(/^\d+\s*/, "") }; }
+    out.push(a ?? { p: l.p, o: l.o, t: "" });
+  });
+  return out.map(c => ({ ...c, t: c.t.replace(/\s*[A-Z]{2}\d{5,}$/, ""), n: norm(c.t) }));
 }
 export function abrirIndice(d) {
   const pags = d.pags.map(separa).map(t => ({ t, n: norm(t), indice: eIndice(t) })), N = pags.length, sec = [];
   d.sec.forEach(([t0, p, topo], i) => {
-    const t = separa(t0);
+    const t = separa(t0).replace(/\s+[A-Z]{2}\d{5,}$/, "");   // sem o código da figura
     const seg = d.sec[i + 1];
     const fim = !seg ? N : Math.max(p, seg[1] - (seg[2] ? 1 : 0));
     sec.push({ t, n: norm(t), p, fim });
   });
   const primeira = d.sec[0]?.[1] ?? N + 1;
   for (let p = 1; p < primeira; p++) sec.push({ t: "", n: "  ", p, fim: p });
-  return { pags, sec, desv: d.desv || 0, siglas: lerSiglas(pags) };
+  const siglas = lerSiglas(pags), caps = lerCapitulos(pags, sec);
+  for (const s of sec) {
+    if (!s.t) { s.cap = caps.findLast(c => c.p < s.p); continue; }
+    const o = pags[s.p - 1].t.split("\n").findIndex(l => l.includes(s.t.replace(/^[\d.\s]+/, "").slice(0, 40)));
+    s.cap = caps.findLast(c => c.p < s.p || (c.p === s.p && c.o <= (o < 0 ? 999 : o)));
+  }
+  return { pags, sec, desv: d.desv || 0, siglas };
 }
 
 /* ---------- procurar ---------- */
@@ -232,52 +257,70 @@ const FALHA = /\b(dtc|troubleshoot|diagnos|fault|malfunction|open circuit|short 
 const DESENHO = /\b((wiring|circuit|electrical|electric|control|connection) (schematic )?(diagram|schematic|drawing)|schematic( diagram)?|esquema electrico|diagrama electrico|wiring)\b/;
 const ELETRICO = /\b(wiring|circuit|electric|control schematic)/;
 const FICHA = /\b(pin definition|pin assignment|pin function|pinout|terminal definition|connector|terminals?)\b/;
+const REDE = /\b(topology|network (structure|diagram|architecture|topology)|topologia)\b/, CAP_REDE = /\b(network|communication|can bus|can system|gateway)\b/;
 const LIVRO_ESQ = /wiring|circuit|schematic|esquema|el[eé]c?tric|\bewd\b/i;
+// Manual só de esquemas: o que ele disse na app, ou o nome do ficheiro, ou quase todas as folhas a dizer "circuit diagram"
+export const eLivroEsq = (m, ix) => m.esq ?? (LIVRO_ESQ.test(m.nome || "") || (ix.esq ??= ix.pags.filter(p => / (wiring|circuit) diagrams? /.test(p.n)).length >= ix.pags.length * .5));
+// Sem um esquema com o nome da peça no manual de esquemas: onde começar a folhear
+export function indiceEsq(livros, gs) {
+  const base = gs.filter(g => g.tipo === "peca");
+  return livros.filter(({ m, ix }) => eLivroEsq(m, ix)).map(({ m, ix }) => {
+    const letras = ix.pags.reduce((a, p) => a + p.t.length, 0) / (ix.pags.length || 1), i = ix.pags.findIndex(p => p.indice && base.every(g => melhorConta(p.n, g))), j = ix.pags.findIndex(p => p.indice);
+    return { m, p: Math.max(i, i < 0 ? j : 0, 0) + 1, semTexto: letras < 40 };
+  });
+}
 const FUNCIONA = /^[\d. ]*(\w+ ){0,5}(operation|working principle|operating principle|operation principle|principle|functions?|function description|functional description|description|overview|introduction|funcionamiento|descripcion)$/;
 const curta = l => l.length < 70;
+// Dos esquemas de outros sistemas basta um por capítulo
+const umPorSistema = l => { const v = new Set(); return l.filter(r => { if (r.nivel !== 2 || !r.cap) return true; const k = r.m.carro + r.cap; return !v.has(k) && v.add(k); }); };
 // Uma só passagem pelos manuais, para cada peça: onde fica, como funciona e o esquema elétrico
 export function aspetos(livros, gs) {
   const pecas = gs.filter(g => g.tipo === "peca"), base = pecas.filter(g => livros.some(({ ix }) => ix.pags.some(p => melhorConta(p.n, g))));
   const local = [], func = [], esquema = [];
   if (!base.length) return { local, func, esquema };
   for (const { m, ix } of livros) {
-    const secDe = ix.pags.map(() => []), livroEsq = LIVRO_ESQ.test(m.nome || "");
+    const secDe = ix.pags.map(() => []), livroEsq = eLivroEsq(m, ix);
     for (const s of ix.sec) for (let p = s.p; p <= Math.min(s.fim, s.p + 11); p++) secDe[p - 1].push(s);
     ix.pags.forEach((x, i) => {
       if (x.indice) return;
-      const c = base.map(g => melhorConta(x.n, g)); if (!c.every(Boolean)) return;
+      const c = base.map(g => melhorConta(x.n, g)), tem = c.every(Boolean), doCap = s => !!s.cap?.t && base.every(g => melhorConta(s.cap.n, g));
+      if (!tem && !secDe[i].some(doCap)) return;
       const linhas = x.t.split("\n").map(l => ({ l, n: norm(l) })), vezes = Math.min(...c);
       const legenda = linhas.some(({ l, n }) => l.length < 60 && /^\s*[(\[]?\d{1,2}[)\].\s-]/.test(l) && base.every(g => melhorConta(n, g)));
       const frase = base.length === 1 ? fraseLocal(x.t, base[0]) : base.map(g => fraseLocal(x.t, g)).find(f => f && base.every(g => melhorConta(norm(f), g))) || "";
       // Capítulo escrito no topo ou no fundo de cada folha: "12 - WIRING DIAGRAM"
       const capEsq = livroEsq || [...linhas.slice(0, 2), ...linhas.slice(-2)].some(k => curta(k.l) && DESENHO.test(k.n) && !FALHA.test(k.n));
       const temDesenho = linhas.some(k => curta(k.l) && DESENHO.test(k.n)), temFunc = linhas.some(k => curta(k.l) && FUNCIONA.test(k.n.trim()));
-      for (const s of secDe[i].length ? secDe[i] : [{ t: "", n: "  ", p: i + 1, fim: i + 1 }]) {
-        const daPeca = !!s.t && base.every(g => melhorConta(s.n, g)), mau = OUTRO.test(s.n), falha = FALHA.test(s.n), titEsq = DESENHO.test(s.n) && !falha, cap = capEsq && !falha;
-        const poe = (lista, nivel, v, p, fim, extra) => lista.push({ m, p, fim, titulo: s.t.replace(/^[\d.]+\s*(?=\D)/, ""), certo: true, nivel, s: v, x: ix.pags[p - 1], ...extra });
+      // Numa folha de esquema, as letras do desenho parecem títulos: só conta o primeiro
+      const secs = livroEsq ? [secDe[i].find(s => s.p === i + 1) ?? secDe[i][0]].filter(Boolean) : secDe[i];
+      for (const s of secs.length ? secs : [{ t: "", n: "  ", p: i + 1, fim: i + 1 }]) {
+        const daCap = doCap(s), daPeca = !!s.t && base.every(g => melhorConta(s.n, g)), mau = OUTRO.test(s.n), falha = FALHA.test(s.n), titEsq = DESENHO.test(s.n) && !falha, cap = livroEsq || (capEsq && !falha);
+        const poe = (lista, nivel, v, p, fim, extra) => lista.push({ m, p, fim, titulo: s.t.replace(/^[\d.]+\s*(?=\D)/, ""), cap: s.cap?.t || "", certo: true, nivel, s: v, x: ix.pags[p - 1], ...extra });
         // Onde fica: 1.º frase que diz o sítio, 2.º figura de localização, 3.º desmontagem (vê-se nas imagens)
         const titLocal = TIT_LOCAL.test(s.n) && !FALSO_LOCAL.test(s.n) && !DESENHO.test(s.n);
         let n = 0, v = 0;
         if (frase) { v = 30; n = 3; }
-        else if (titLocal && !mau) { v = 18; n = 2; }
+        else if (titLocal && !mau && tem) { v = daCap ? 26 : 18; n = 2; }
         else if (daPeca && !mau && RETIRAR.test(s.n)) { v = 10; n = 1; }
         else if (daPeca && !mau && linhas.some(k => k.l.length < 60 && RETIRAR.test(k.n.trim()))) { v = 8; n = 1; }
         if (n) poe(local, n, v + (daPeca ? 5 : 0) + (legenda ? 4 : 0) + Math.min(3, vezes) - (mau ? 4 : 0), n === 1 ? s.p : i + 1, n === 1 ? Math.min(s.fim, s.p + 3) : i + 1, { frase, trecho: frase });
-        // Esquema elétrico: 3 = esquema da peça, 2 = esquema onde ela aparece, 1 = só a ficha e os pinos
-        n = 0; v = Math.min(5, vezes) + (ELETRICO.test(s.n) || cap ? 3 : 0) - (falha ? 5 : 0);
-        if ((titEsq || cap) && daPeca) { v += 30; n = 3; }
-        else if (titEsq || cap) { v += 20; n = 2; }
-        else if (temDesenho) { v += daPeca ? 16 : 10; n = 2; }
-        else if (FICHA.test(s.n) && !falha) { v += daPeca ? 8 : 4; n = 1; }
-        if (n) poe(esquema, n, v, n === 3 ? s.p : i + 1, n === 3 ? Math.min(s.fim, s.p + 5) : i + 1);
+        // Esquema: 4 = o da própria peça, 3 = a rede onde comunica, 1 = a ficha e os pinos, 2 = esquemas de outros sistemas onde aparece
+        const dela = daPeca || daCap; n = 0; v = Math.min(5, vezes) + (ELETRICO.test(s.n) || cap ? 3 : 0) + (livroEsq ? 25 : 0);   // o manual de esquemas vem primeiro
+        if ((titEsq || cap) && dela) { v += 40; n = 4; }
+        else if (tem && !falha && (REDE.test(s.n) || (titEsq && s.cap && CAP_REDE.test(s.cap.n)))) { v += 30; n = 3; }
+        else if (FICHA.test(s.n) && !falha && dela) { v += 20; n = 1; }
+        else if (tem && livroEsq) { v += 8; n = 5; }
+        else if (tem && (titEsq || cap)) { v += 8; n = 2; }
+        else if (tem && temDesenho) { v += (daPeca ? 6 : 3) - (falha ? 3 : 0); n = 2; }
+        if (n) poe(esquema, n, v, n === 4 || n === 1 ? s.p : i + 1, n === 4 || n === 1 ? Math.min(s.fim, s.p + 4) : i + 1);
         // Como funciona
         const titFunc = FUNCIONA.test(s.n.trim());
-        if (!falha && !titEsq && !cap && (daPeca || titFunc) && (titFunc || temFunc))
-          poe(func, daPeca ? 2 : 1, (daPeca ? 20 : 6) + (titFunc && daPeca ? 6 : 0) + Math.min(5, vezes), i + 1, Math.min(s.fim, i + 2));
+        if (!falha && !titEsq && !cap && (dela || (titFunc && tem)) && (titFunc || temFunc))
+          poe(func, dela ? 2 : 1, (daPeca ? 20 : daCap ? 16 : 6) + (titFunc && daPeca ? 6 : 0) + Math.min(5, vezes), i + 1, Math.min(s.fim, i + 2));
       }
     });
   }
-  return { local: semRepetir(local, 4), func: semRepetir(func, 3), esquema: semRepetir(esquema, 4) };
+  return { local: semRepetir(local, 4), func: semRepetir(func, 3), esquema: umPorSistema(semRepetir(esquema, 60)).slice(0, 9) };
 }
 // Ordem em que as coisas aparecem, conforme a palavra que ele escreveu
 const ORDEM = { local: ["local", "func", "esquema"], esquema: ["esquema", "local", "func"], func: ["func", "local", "esquema"] };
@@ -291,8 +334,9 @@ export function procurarSeccoes(livros, gs, quantos = 6) {   // livros: [{m, ix}
     // Nos outros aspetos não vale repetir a página que já abriu
     for (const t of ORDEM[quer]) junta(a[t].find(r => !ja.has(r.m.id + ":" + r.p)), t);
     for (const r of a[quer].slice(1)) junta(r, quer);
+    if (quer === "esquema") out.sort((x, y) => (y.tipo === "esquema") - (x.tipo === "esquema"));   // primeiro os esquemas todos
     for (const r of resto) junta(r, "outra");
-    return out.slice(0, quantos + 2);
+    return out.slice(0, quer === "esquema" ? 12 : quantos + 2);
   }
   if (!gs.length) return [];
   const pecas = gs.filter(g => g.tipo === "peca"), acoes = gs.filter(g => g.tipo !== "peca"); let base = pecas.length ? pecas : gs;

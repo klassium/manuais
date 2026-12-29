@@ -1,4 +1,4 @@
-import { norm, grupos, marcasDe, conta, linhasDe, criarIndice, abrirIndice, procurarSeccoes, zonas, diagnosticar, pedidoDe, porSigla, comSiglas, codigosEm, codigosDitos, MODULOS, VERSAO_INDICE } from "./indice.js";
+import { norm, grupos, marcasDe, conta, linhasDe, criarIndice, abrirIndice, procurarSeccoes, zonas, diagnosticar, pedidoDe, indiceEsq, eLivroEsq, porSigla, comSiglas, codigosEm, codigosDitos, MODULOS, VERSAO_INDICE } from "./indice.js";
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -244,6 +244,12 @@ function duasVezes(b, texto, fazer) {
   b.onclick = () => { if (b.dataset.certo) { delete b.dataset.certo; b.textContent = antes; fazer(); } else { b.dataset.certo = 1; b.textContent = texto; setTimeout(() => { delete b.dataset.certo; b.textContent = antes; }, 4000); } };
   return b;
 }
+// Cada PDF pode ser marcado como manual de esquemas; sem marca, a app adivinha
+function caixaEsq(m) {
+  const i = el("input", { type: "checkbox", checked: m.esq ?? (textos.has(m.id) ? eLivroEsq(m, textos.get(m.id)) : eLivroEsq(m, { esq: false })) });
+  i.onchange = () => { m.esq = i.checked; guardar("m", m.id, m); };
+  return el("label", { className: "esqm" }, i, "Só esquemas elétricos");
+}
 function desenharTudo() {
   $("chips").replaceChildren(...["Todos", ...carros].map(c => {
     const b = el("button", { type: "button", textContent: c, onclick: () => { carro = c; desenharTudo(); } });
@@ -255,7 +261,7 @@ function desenharTudo() {
     const meus = lista.filter(m => m.carro === c), pags = meus.reduce((a, m) => a + m.paginas, 0);
     const corpo = el("div", { className: "bd" },
       ...meus.map(m => el("div", { className: "mn" },
-        el("div", {}, m.nome, el("small", { textContent: `${num(m.paginas)} páginas, ${num(Math.max(1, m.tamanho / 1048576))} MB. Guardado neste telemóvel` })),
+        el("div", {}, m.nome, el("small", { textContent: `${num(m.paginas)} páginas, ${num(Math.max(1, m.tamanho / 1048576))} MB. Guardado neste telemóvel` }), caixaEsq(m)),
         duasVezes(el("button", { type: "button", textContent: "Tirar" }), "Apagar mesmo?", () => tirar(m)))),
       el("button", { type: "button", className: "add", textContent: "Juntar PDF", onclick: () => escolher(c) }),
       !meus.length && !CARROS.includes(c) && el("button", { type: "button", className: "del", textContent: "Tirar este carro", onclick: () => { carros = carros.filter(x => x !== c); if (carro === c) carro = "Todos"; guardarCarros(); desenharTudo(); } }));
@@ -309,7 +315,7 @@ function folha(r, marcas) {
 const ondeFica = r => `${r.m.carro}, ${r.fim > r.p ? `páginas ${pag(r.m, r.p)} a ${pag(r.m, r.fim)}` : `página ${pag(r.m, r.p)}`}`;
 // Um procedimento inteiro: título e as páginas todas, seguidas
 function procedimento(r, marcas) {
-  const s = el("section", { className: "pg" }, el("header", {}, el("div", {}, el("h3", { textContent: r.titulo || ondeFica(r) }), el("small", { textContent: `${r.titulo ? ondeFica(r) + ". " : ""}${r.m.nome}` }))));
+  const s = el("section", { className: "pg" }, el("header", {}, el("div", {}, el("h3", { textContent: tituloDe(r) || ondeFica(r) }), el("small", { textContent: `${tituloDe(r) ? ondeFica(r) + ". " : ""}${r.m.nome}` }))));
   for (let p = r.p; p <= r.fim; p++) s.append(...(r.fim > r.p ? [el("p", { className: "np", textContent: `Página ${pag(r.m, p)}` })] : []), pagina({ m: r.m, p, trecho: p === r.p ? r.trecho : "" }, marcas));
   return s;
 }
@@ -475,10 +481,11 @@ function novaMensagem(q) {
   return { g, msg };
 }
 function soPaginas(msg, rs, gs, nota) {
-  const marcas = marcasDe(gs), [um, ...mais] = rs;
+  const marcas = marcasDe(gs), lista = rs[0]?.tipo === "esquema" && rs[0].nivel === 2 && rs.filter(r => r.tipo === "esquema").length > 1;   // sem esquema principal: deixa escolher
+  const [um, ...mais] = lista ? [null, ...rs] : rs;
   msg.replaceChildren(el("div", { className: "ele" }, el("p", { textContent: nota }), ...gs.filter(g => g.sigla).map(g => el("p", { className: "esp", textContent: g.sigla })), um?.frase && el("p", {}, el("b", { textContent: `“${um.frase}”` }))), ...(um ? [procedimento(um, marcas)] : []));
-  if (mais.length) msg.append(el("div", { className: "mais" }, el("h3", { textContent: um.tipo ? "Vê também" : "Não é isto? Vê também" }), ...mais.map(r => {
-    const b = el("button", { type: "button" }, r.tipo && el("span", { className: "tipo", textContent: TIPOS[r.tipo] }), r.titulo || "Sem título", el("small", { textContent: ondeFica(r) }));
+  if (mais.length) msg.append(el("div", { className: "mais" }, el("h3", { textContent: lista ? "Escolhe o sistema" : um.tipo ? "Vê também" : "Não é isto? Vê também" }), ...mais.map(r => {
+    const b = el("button", { type: "button" }, r.tipo && el("span", { className: "tipo", textContent: nomeDoTipo(r) }), tituloDe(r) || "Sem título", el("small", { textContent: ondeFica(r) }));
     b.onclick = () => b.replaceWith(procedimento(r, marcas));
     return b;
   })));
@@ -530,14 +537,20 @@ const FRASES = { local: [
   "O manual diz onde fica:",
 ], esquema: [
   "Não encontrei o esquema elétrico disto nas partes que juntaste. O mais próximo é isto:",
-  "Não encontrei o esquema completo, só a ficha e os pinos:",
-  "Aparece neste esquema elétrico:",
-  "Esquema elétrico:",
+  "Não encontrei um esquema geral. Nesta ficha vês, pino a pino, o que liga:",
+  "Não encontrei um esquema geral só disto. Aparece nos esquemas destes sistemas:",
+  "Rede onde comunica com os outros módulos:",
+  "Esquema principal:",
+  "Aparece nesta folha do manual de esquemas:",
 ], func: [
   "Não encontrei a explicação do funcionamento nas partes que juntaste. O mais próximo é isto:",
   "O funcionamento é explicado junto com o sistema, aqui:",
   "Como funciona:",
 ] };
+const ESQUEMAS = ["", "Ficha e pinos", "Aparece neste esquema", "Rede de comunicação", "Esquema principal", "Manual de esquemas"];
+const nomeDoTipo = r => r.tipo === "esquema" ? ESQUEMAS[r.nivel] : TIPOS[r.tipo];
+// "System Schematic Diagram" há muitos: junta o nome do capítulo
+const tituloDe = r => r.cap && r.titulo && !norm(r.titulo).includes(norm(r.cap).trim()) ? `${r.cap}: ${r.titulo}` : r.titulo || r.cap;
 const TIPOS = { local: "Localização", func: "Funcionamento", esquema: "Esquema elétrico", outra: "Outras páginas" };
 async function soProcurar() {
   const q = $("q").value.trim();
@@ -548,6 +561,11 @@ async function soProcurar() {
   try {
     const { gs, rs } = await pesquisa(q);
     soPaginas(msg, rs, gs, !rs.length ? "Não encontrei nada. Tenta com o nome da peça, ou escolhe outro carro em cima." : pedidoDe(gs) ? FRASES[pedidoDe(gs)][rs[0].tipo === pedidoDe(gs) ? rs[0].nivel : 0] : rs[0].certo ? "Encontrei este procedimento:" : "Não encontrei um capítulo só disso. Pode estar noutra parte do manual. O mais próximo é isto:");
+    // Manual de esquemas que não respondeu: diz porquê e deixa abri-lo
+    if (pedidoDe(gs) === "esquema" && gs.some(g => g.tipo === "peca")) for (const e of indiceEsq(await livrosDe(c), gs)) if (!rs.some(r => r.m.id === e.m.id)) {
+      msg.querySelector(".ele").append(el("p", { className: "esp", textContent: e.semTexto ? `“${e.m.nome}” é só imagens: não consigo ler o texto, por isso não dá para procurar lá dentro.` : `Procurei também em “${e.m.nome}”, mas não encontrei lá este nome.` }),
+        el("button", { type: "button", className: "abre", textContent: "Folhear o manual de esquemas", onclick: () => ampliar(e.m.id, e.p, marcasDe(gs), "") }));
+    }
     if (rs.length && !sample) {
       const b = el("button", { type: "button", className: "add", textContent: "Copiar para perguntar ao Claude" }), { pede } = montar(q, c, { gs, rs }, true);
       b.onclick = async () => { try { await navigator.clipboard.writeText(pede); b.textContent = "Copiado. Abre o Claude e cola."; } catch { b.textContent = "O telemóvel não deixou copiar"; } };
@@ -707,6 +725,20 @@ async function pintar() {
 function ampliar(id, p, marcas, trecho) { Object.assign(ver, { id, p, marcas, trecho, z: innerWidth < 700 ? 1.6 : 1 }); $("vw").showModal(); pintar(); }
 const virar = d => { ver.p += d; ver.trecho = ""; $("vs").scrollTo(0, 0); pintar(); };
 $("vx").onclick = () => $("vw").close();
+// Dois dedos aumentam só a folha. Antes aumentava o ecrã inteiro e o botão Fechar ficava de fora
+let belisco = null;
+const entre = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$("vw").addEventListener("gesturestart", e => e.preventDefault());
+$("vs").addEventListener("touchstart", e => { if (e.touches.length === 2) belisco = { d: entre(e.touches), z: ver.z }; }, { passive: true });
+$("vs").addEventListener("touchmove", e => {
+  if (!belisco || e.touches.length !== 2) return;
+  e.preventDefault();
+  const vs = $("vs"), r = vs.getBoundingClientRect(), x = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, y = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top, antes = ver.z;
+  ver.z = Math.min(5, Math.max(1, belisco.z * entre(e.touches) / belisco.d));
+  const k = ver.z / antes, sx = (vs.scrollLeft + x) * k - x, sy = (vs.scrollTop + y) * k - y;
+  $("vc").style.width = vs.clientWidth * ver.z + "px"; vs.scrollTo(sx, sy);
+}, { passive: false });
+$("vs").addEventListener("touchend", e => { if (belisco && e.touches.length < 2) { belisco = null; pintar(); } });
 $("va").onclick = () => virar(-1); $("vd").onclick = () => virar(1);
 $("vp").onclick = () => { ver.z = Math.min(5, ver.z * 1.4); pintar(); };
 $("vm").onclick = () => { ver.z = Math.max(1, ver.z / 1.4); pintar(); };

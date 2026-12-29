@@ -82,7 +82,7 @@ porta|door|puerta
 fechadura|lock|cerradura
 vidro,janela|window,glass|cristal,ventanilla
 para-brisas,para brisas|windshield,windscreen|parabrisas
-escova limpa,limpa para,limpa-para|wiper|limpiaparabrisas
+escova limpa,limpa para,limpa-para,limpa vidro,limpa brisas|wiper|limpiaparabrisas
 teto de abrir,teto panoram|sliding roof,sunroof,panoramic|techo
 espelho,retrovisor|mirror|espejo,retrovisor
 banco|seat|asiento
