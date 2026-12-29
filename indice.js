@@ -9,10 +9,10 @@ export const norm = s => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""
 /* ---------- pergunta -> conceitos ---------- */
 const tipoDe = t => t.includes("tightening torque") ? "aperto" : t.includes("disassembl") ? "desmontar" : t.includes("replace") ? "desmontar" : t.includes("installation") ? "montar" : /^(front|rear|left|right)$/.test(t.find(x => /^(front|rear|left|right)$/.test(x)) || "") ? "lado" : "outra";
 const GLOSSAS = GLOSSARIO.trim().split("\n").flatMap(l => {
-  const acao = l[0] === "*", [pt, en, es] = l.replace("*", "").split("|");
+  const acao = l[0] === "*", [pt, en, es, nao, vago] = l.replace("*", "").split("|");
   const termos = [...new Set([...pt.split(","), ...en.split(","), ...es.split(",")].map(x => norm(x).trim()))];
-  const tipo = acao ? tipoDe(termos) : "peca";
-  return pt.split(",").map(k => ({ ks: norm(k).trim().split(" ").filter(w => !VAZIAS.has(w)), termos, tipo, peso: acao ? .45 : 1 }));
+  const tipo = acao ? tipoDe(termos) : "peca", extra = nao ? { fora: nao.split(","), vagos: vago ? vago.split(",") : [] } : {};
+  return pt.split(",").map(k => ({ ks: norm(k).trim().split(" ").filter(w => !VAZIAS.has(w)), termos, tipo, peso: acao ? .45 : 1, extra }));
 }).filter(x => x.ks.length).sort((a, b) => b.ks.length - a.ks.length || b.ks.join("").length - a.ks.join("").length);
 // Posições das palavras de ks em ws, por ordem e no máximo com 2 pelo meio
 function acha(ws, ks) {
@@ -24,20 +24,25 @@ function acha(ws, ks) {
   return null;
 }
 
+// "localização bateria 12v", "onde fica o relé", "em que sítio está..."
+const PEDE_LOCAL = / (localiz\w*|locali[sz]acao|ubicacion|location|(em que |qual o )?sitio|posicao(?= d[aeo]s? )|a?onde (e que )?(se )?(fica|ficam|esta|estao|encontra|encontram|encontro|e|sao)|donde esta)(?= )/g;
+export const eLocal = gs => gs.some(g => g.tipo === "local");
 export function grupos(q) {
-  const ws = norm(q).trim().split(" ").filter(w => w && !VAZIAS.has(w)), g = [];
+  const local = norm(q).search(PEDE_LOCAL) >= 0, ws = norm(q).replace(PEDE_LOCAL, " ").trim().split(" ").filter(w => w && !VAZIAS.has(w)), g = [];
   for (const x of GLOSSAS) {
     const pos = acha(ws, x.ks);
     if (!pos) continue;
     pos.forEach(i => ws[i] = null);
-    if (!g.some(y => y.termos === x.termos)) g.push({ termos: x.termos, peso: x.peso, tipo: x.tipo });
+    if (!g.some(y => y.termos === x.termos)) g.push({ termos: x.termos, peso: x.peso, tipo: x.tipo, ...x.extra });
   }
   for (const w of ws) if (w && w.length > 1) g.push({ termos: [w.length > 5 ? w.replace(/(oes|ao|s)$/, "") : w], peso: 1, tipo: "peca", solta: w });
+  if (local) g.push({ termos: ["location"], peso: .45, tipo: "local" });
   return g;
 }
 export const marcasDe = gs => {
   const f = gs.filter(g => g.peso >= 1);
-  return (f.length ? f : gs).flatMap(g => g.termos);
+  const l = f.length ? f : gs;
+  return Object.assign(l.flatMap(g => [...g.termos, ...(g.vagos ?? [])]), { fora: l.flatMap(g => g.fora ?? []) });
 };
 
 /* ---------- encontrar expressões ---------- */
@@ -58,7 +63,14 @@ export function conta(txt, termo) {
   }
   return n;
 }
-const melhorConta = (txt, g) => { let m = 0; for (const t of g.termos) m = Math.max(m, conta(txt, t)); return m; };
+// Tapa o que não é a peça: "power battery low voltage" é a de alta tensão, não a de 12 V
+const tapa = (txt, g) => g.fora ? txt.replace(g.re ??= new RegExp(`(${g.fora.join("|")})`, "g"), m => m.replace(/ /g, "_")) : txt;
+const melhorConta = (txt, g) => {
+  const t = tapa(txt, g); let m = 0;
+  for (const x of g.termos) m = Math.max(m, conta(t, x));
+  for (const x of g.vagos ?? []) m = Math.max(m, .5 * conta(t, x));
+  return m;
+};
 
 /* ---------- criar o índice ---------- */
 const GENERICO = /^(removal|remove|installation|install|disassembly|assembly|reassembly|inspection|check|caution|warning|note|notes|danger|overview|precautions?|specifications?|tools?|special tools?|preparation|procedure|operation|description|general|steps?|contents|index|desmontaje|montaje|instalacion|inspeccion|atencion|nota|advertencia|precaucion|removal and installation|disassembly and assembly)$/;
@@ -114,9 +126,11 @@ export function criarIndice(paginas, marcadores = []) {   // paginas: [[{t,h}]] 
   const mais = [...dif].sort((a, b) => b[1] - a[1])[0]; if (mais && mais[0] >= 0 && mais[1] >= paginas.length * .5) desv = mais[0];
   return { v: VERSAO_INDICE, desv, pags: paginas.map(ls => ls.map(l => l.t).join("\n")), sec: sec.map(s => [s.t, s.p, s.topo ? 1 : 0]) };
 }
+const separa = t => t.replace(/([a-z]{3})([A-Z][a-z])/g, "$1 $2");   // "MethodPower" -> "Method Power"
 export function abrirIndice(d) {
-  const pags = d.pags.map(t => ({ t, n: norm(t), indice: eIndice(t) })), N = pags.length, sec = [];
-  d.sec.forEach(([t, p, topo], i) => {
+  const pags = d.pags.map(separa).map(t => ({ t, n: norm(t), indice: eIndice(t) })), N = pags.length, sec = [];
+  d.sec.forEach(([t0, p, topo], i) => {
+    const t = separa(t0);
     const seg = d.sec[i + 1];
     const fim = !seg ? N : Math.max(p, seg[1] - (seg[2] ? 1 : 0));
     sec.push({ t, n: norm(t), p, fim });
@@ -134,7 +148,63 @@ const SUB = {
 const temSub = (t, re) => t.split("\n").some(l => l.length < 60 && re.test(norm(l).trim()));
 const OUTRO = /\b(diagnos|troubleshoot|dtc|circuit|wiring|schematic|connector|pin definition|exploded|trouble code|fault)/;
 
+/* ---------- onde fica a peça ---------- */
+const TIT_LOCAL = /\b(locations?|positions?|layout|arrangement|distribution|(components?|structure|structural|system|assembly) (diagram|drawing|view)|ubicacion|localizacion|disposicion)\b/;
+const FALSO_LOCAL = /\b(position sensor|gear position|pedal position|position switch|position lamp|position signal|power distribution)\b/;
+const LUGAR = "in|on|at|under|below|beneath|behind|above|inside|near|between|beside|next|to|en|debajo|detras|dentro";
+const VERBO = new RegExp(`^(?: (?:assembly|assy|unit|module|itself))?(?: (?:is|are|esta|estan))? ?(?:mainly |generally |usually )?(?:located|situated|installed|mounted|fitted|arranged|placed|positioned|ubicad[ao]s?|situad[ao]s?|instalad[ao]s?) (?:${LUGAR}) `);
+const RETIRAR = /^[\d. ]*(removal|remove|disassembly|replacement|installation|desmontaje)\b|\b(removal|disassembly|replacement|desmontaje)\b/;
+// Frase do manual em que a peça é o sujeito: "The battery is located in ..."
+const NAO_DIZ = /^ (check|make sure|ensure|confirm|verify|if|when|after|before|whether|note) | in (place|position|the correct|correct) /;   // "make sure the battery is installed in place"
+function fraseLocal(t, g) {
+  const corta = x => x.replace(/\s*\n\s*/g, " ").split(/(?<=[.;:])\s+(?=[A-ZÀ-Ý(•\-\d])/);
+  // Linha nova com maiúscula costuma ser frase nova (assim o título não se cola à frase)
+  for (const f of [...t.split(/\n(?=[A-ZÀ-Ý•(\-\d])/).flatMap(corta), ...corta(t)]) {
+    if (f.length > 400 || NAO_DIZ.test(norm(f))) continue;
+    const n = tapa(norm(f), g);
+    for (const termo of [...g.termos, ...(g.vagos ?? [])]) for (let i = -1; (i = n.indexOf(" " + termo, i + 1)) >= 0;) {
+      const resto = n.slice(i + 1 + termo.length).replace(/^\S*/, "");   // plural e terminações
+      if (VERBO.test(resto)) return f.trim();
+    }
+  }
+  return "";
+}
+// Página a página: 1.º frases que dizem o sítio, 2.º figuras de localização, 3.º desmontagem da peça (vê-se nas imagens)
+export function procurarLocal(livros, gs, quantos = 4) {
+  const pecas = gs.filter(g => g.tipo === "peca"), base = pecas.filter(g => livros.some(({ ix }) => ix.pags.some(p => melhorConta(p.n, g)))), out = [];
+  if (!base.length) return [];
+  for (const { m, ix } of livros) {
+    const secDe = ix.pags.map(() => []);
+    for (const s of ix.sec) for (let p = s.p; p <= Math.min(s.fim, s.p + 11); p++) secDe[p - 1].push(s);
+    ix.pags.forEach((x, i) => {
+      if (x.indice) return;
+      const c = base.map(g => melhorConta(x.n, g)); if (!c.every(Boolean)) return;
+      const linhas = x.t.split("\n").map(l => ({ l, n: norm(l) }));
+      const legenda = linhas.some(({ l, n }) => l.length < 60 && /^\s*[(\[]?\d{1,2}[)\].\s-]/.test(l) && base.every(g => melhorConta(n, g)));
+      const frase = base.length === 1 ? fraseLocal(x.t, base[0]) : base.map(g => fraseLocal(x.t, g)).find(f => f && base.every(g => melhorConta(norm(f), g))) || "";
+      for (const s of secDe[i].length ? secDe[i] : [{ t: "", n: "  ", p: i + 1, fim: i + 1 }]) {
+        const daPeca = s.t && base.every(g => melhorConta(s.n, g)), mau = OUTRO.test(s.n);
+        const titLocal = TIT_LOCAL.test(s.n) && !FALSO_LOCAL.test(s.n);
+        let v = 0, nivel = 0;
+        if (frase) { v = 30; nivel = 3; }
+        else if (titLocal && !mau) { v = 18; nivel = 2; }
+        else if (daPeca && RETIRAR.test(s.n) && !mau) { v = 10; nivel = 1; }
+        else if (daPeca && !mau && linhas.some(k => k.l.length < 60 && RETIRAR.test(k.n.trim()))) { v = 8; nivel = 1; }
+        if (!nivel) continue;
+        v += (daPeca ? 5 : 0) + (legenda ? 4 : 0) + Math.min(3, Math.min(...c)) - (mau ? 4 : 0);
+        const p = nivel === 1 ? s.p : i + 1;
+        out.push({ m, p, fim: nivel === 1 ? Math.min(s.fim, p + 3) : p, titulo: s.t.replace(/^[\d.]+\s*(?=\D)/, ""), certo: true, local: nivel, frase, trecho: frase, s: v, x: ix.pags[p - 1] });
+      }
+    });
+  }
+  return semRepetir(out, quantos);
+}
+
 export function procurarSeccoes(livros, gs, quantos = 6) {   // livros: [{m, ix}]
+  if (eLocal(gs)) {
+    const resto = procurarSeccoes(livros, gs.filter(g => g.tipo !== "local"), quantos), l = procurarLocal(livros, gs), ja = new Set(l.map(r => r.m.id + ":" + r.p));
+    return [...l, ...resto.filter(r => !ja.has(r.m.id + ":" + r.p))].slice(0, quantos);
+  }
   if (!gs.length) return [];
   const pecas = gs.filter(g => g.tipo === "peca"), acoes = gs.filter(g => g.tipo !== "peca"); let base = pecas.length ? pecas : gs;
   const intento = acoes.find(a => SUB[a.tipo])?.tipo, aperto = acoes.some(a => a.tipo === "aperto");
@@ -277,6 +347,7 @@ export function zonas(itens, termos, trecho = "") {
     if (txt.trim()) {
       const toks = [...txt.matchAll(/[\p{L}\p{N}]+(?:[.,]\d+)*/gu)].map(m => ({ a: m.index, b: m.index + m[0].length, n: norm(m[0]).trim() })), faixas = [];
       const bate = (t, w) => w.length > 3 ? t.startsWith(w) : t === w;
+      for (const f of termos.fora ?? []) { const ps = f.split(" "); for (let i = 0; i + ps.length <= toks.length; i++) if (ps.every((w, k) => k ? toks[i + k].n.startsWith(w) : toks[i].n.endsWith(w))) for (let k = 0; k < ps.length; k++) toks[i + k] = { ...toks[i + k], n: "_" }; }
       if (tr.length > 5 && toks.length > 1) { const l = norm(txt); if (l.includes(tr) || (l.trim().length > 8 && tr.includes(l.trim()))) faixas.push([0, txt.length]); }
       for (const termo of termos) {
         const ps = termo.split(" ");

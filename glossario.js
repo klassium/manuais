@@ -1,6 +1,7 @@
 // Palavras de oficina: português | inglês | espanhol. Serve para procurar em manuais
 // noutra língua sem gastar tokens. Junta linhas à vontade.
 // "*" no início = palavra de ação (pesa menos do que o nome da peça).
+// 4.º campo (opcional) = o que NÃO é a peça. 5.º campo (opcional) = nome vago, conta menos.
 export const GLOSSARIO = `
 pastilha de trav,pastilha|brake pad,friction pad,friction plate|pastilla
 disco de trav|brake disc,brake rotor|disco de freno
@@ -22,9 +23,9 @@ radiador|radiator|radiador
 termostato|thermostat|termostato
 bomba de agua,bomba da agua|water pump,coolant pump|bomba de agua
 ventoinha,ventilador|cooling fan,fan|ventilador
-bateria de alta,bateria de tracao,bateria hibrida,bateria hv|high voltage battery,power battery,traction battery|bateria de alta tension
+bateria de alta tensao,bateria de alta,bateria de tracao,bateria hibrida,bateria hv|high voltage battery,power battery,traction battery|bateria de alta tension
 alta tensao|high voltage|alta tension
-bateria 12,bateria de 12,bateria auxiliar|12v battery,12 v battery,low voltage battery,auxiliary battery|bateria de 12
+bateria 12,bateria de 12,bateria auxiliar,bateria de baixa|12v battery,12 v battery,low voltage battery,auxiliary battery,storage battery,lead acid battery|bateria de 12|power battery,high voltage battery,traction battery,hv battery,hybrid battery,battery pack,battery management,battery cell,battery module,battery cooling,battery coolant,battery thermal,battery heater,key battery|battery
 bateria|battery|bateria
 desligar a alta,cortar a alta|high voltage disconnect,power off,high voltage power down|desconexion de alta
 carregador|charger,obc,charging|cargador

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' blob: 'wasm-unsafe-eval';worker-src 'self' blob:;style-src 'self' 'unsafe-inline';img-src 'self' data: blob:;font-src 'self' data: blob:;connect-src 'self' https://api.anthropic.com;base-uri 'none';form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Manuais">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#171717" media="(prefers-color-scheme:dark)">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone.png"><link rel="icon" href="icone.png">
 <title>Manuais da oficina</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#171717);--ink:light-dark(#1d1c1b,#f1efed);--soft:light-dark(#5b5855,#b5b0ab);--red:light-dark(#c5161d,#8f1218);--redhi:light-dark(#d92a30,#a81c23);--steel:light-dark(#dfe2e4,#26282a);--line:light-dark(#cfd2d4,#3b3e41);--link:light-dark(#b01219,#ff8d8a);--mark:#ffe14a}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171717);--ink:light-dark(#1d1c1b,#f1efed);--soft:light-dark(#5b5855,#b5b0ab);--cor:light-dark(#4a5a68,#43525f);--corhi:light-dark(#5a6b7a,#52636f);--steel:light-dark(#dfe2e4,#26282a);--line:light-dark(#cfd2d4,#3b3e41);--link:light-dark(#2f5673,#9dbbd1);--mark:#ffe14a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}body{margin:0;display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -30,7 +31,7 @@ p{margin:0}
 h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 #go{padding:6px 14px}
 .modo{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--steel);border-radius:8px;padding:4px;margin:6px 0}
-.modo button{background:none;min-height:40px;padding:6px}.modo button[aria-pressed=true]{background:var(--red);color:#fff}
+.modo button{background:none;min-height:40px;padding:6px}.modo button[aria-pressed=true]{background:var(--cor);color:#fff}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-block:4px}
 .chips button{flex:none;padding:6px 14px;font-weight:500}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -58,7 +59,7 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 #diag{padding-block:16px 40px}#diag h2{font-size:24px}#diag label{display:block;font-weight:600;margin:14px 0 5px}
 #diag textarea,#diag input{display:block;width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 13px;font-size:16px;line-height:1.4;resize:vertical;min-height:48px}
 #dm{width:100%;min-height:54px;margin-top:12px}#dm[aria-pressed=true]{background:var(--ink);color:var(--bg)}#ds2{color:var(--soft);font-size:14px;margin-top:6px}
-.df{display:flex;gap:8px;margin-top:16px}#dg{flex:1;background:var(--red);color:#fff;min-height:50px}#dh{color:var(--soft);font-size:14px;margin-top:8px}
+.df{display:flex;gap:8px;margin-top:16px}#dg{flex:1;background:var(--cor);color:#fff;min-height:50px}#dh{color:var(--soft);font-size:14px;margin-top:8px}
 #dr>h2{margin:28px 0 6px;font-size:20px}.mods{list-style:none;margin:0;padding:0}.mods li{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.mods b{flex:0 0 58px}
 #ini h2{font-size:26px;margin:14px 0 8px}#ini p{max-width:56ch;margin-bottom:16px}
 #ini div{display:grid;gap:8px}#ini button{text-align:start;min-height:52px}
@@ -104,7 +105,7 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 #cx{flex:none;border-top:1px solid var(--line);background:var(--bg);padding-block:10px calc(8px + env(safe-area-inset-bottom))}
 #cx .l{display:flex;gap:8px;align-items:flex-end}
 #q{flex:1;display:block;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 13px;font-size:17px;line-height:1.35;height:48px;max-height:132px;resize:none}
-#ask{background:var(--red);color:#fff;min-height:48px}
+#ask{background:var(--cor);color:#fff;min-height:48px}
 #cx .m{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft)}#cx .m span{flex:1;text-align:end}
 #find{all:unset;cursor:pointer;color:var(--link);padding:9px 0;font-weight:500;text-decoration:underline;text-underline-offset:3px}#find:disabled{opacity:.5}
 </style>
@@ -122,10 +123,10 @@ h1{font-size:19px;font-weight:700;margin-inline-end:auto}
 .mn{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .mn div{flex:1 1 200px;overflow-wrap:anywhere}.mn small{display:block;color:var(--soft);font-size:14px}
 .mn button{padding:8px 12px;font-weight:500}
-.add{width:100%;margin-top:12px;background:var(--red);color:#fff}
+.add{width:100%;margin-top:12px;background:var(--cor);color:#fff}
 .del{background:none;font-weight:500;color:var(--soft);padding-inline:0}
 #job{background:var(--bg);border-radius:6px;padding:12px 14px;margin-bottom:12px}
-#job i{display:block;height:8px;border-radius:4px;background:var(--steel);margin-top:8px;overflow:hidden}#job i b{display:block;height:100%;width:0;background:var(--red)}
+#job i{display:block;height:8px;border-radius:4px;background:var(--steel);margin-top:8px;overflow:hidden}#job i b{display:block;height:100%;width:0;background:var(--cor)}
 #msg{background:light-dark(#fff3b8,#4a3f0c);border-radius:6px;padding:12px 14px;margin-bottom:12px}#msg p+p{margin-top:8px}#msg button{margin-top:10px}
 .new{display:flex;gap:8px;margin-top:14px}.new input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--bg)}
 .new button{background:var(--ink);color:var(--bg)}
