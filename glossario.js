@@ -1,6 +1,7 @@
 // Palavras de oficina: português | inglês | espanhol. Serve para procurar em manuais
 // noutra língua sem gastar tokens. Junta linhas à vontade.
 // "*" no início = palavra de ação (pesa menos do que o nome da peça).
+// "=" no início = sigla, tem de ser escrita igual.
 // 4.º campo (opcional) = o que NÃO é a peça. 5.º campo (opcional) = nome vago, conta menos.
 export const GLOSSARIO = `
 pastilha de trav,pastilha|brake pad,friction pad,friction plate|pastilla
@@ -142,6 +143,29 @@ travagem regenerativa,regeneracao|regenerative braking,energy recovery|frenado r
 bomba abs,abs,esp,controlo de estabilidade|abs,esp,esc|abs,esp
 aquecimento,aquecedor|heater,ptc,heating|calefaccion
 porta de carga,tomada de carga|charging port,charging socket,charging inlet|toma de carga
+=bcm|bcm,body control module,body controller,body domain controller|bcm
+=pcm|pcm,powertrain control module|pcm
+=bms|bms,battery management system,battery management unit|bms
+=vcu|vcu,vehicle control unit,vehicle controller|vcu
+=hcu|hcu,hybrid control unit,hybrid controller|hcu
+=pdcu|pdcu,power system domain control unit,power domain control unit|pdcu
+=ecu|ecu,ecm,ems,engine control unit,engine control module|ecu
+=ecm,ems|ecm,ems,ecu,engine control module,engine control unit|ecm
+centralina do motor,unidade do motor,modulo do motor|engine control unit,engine control module,ecm,ems|centralita del motor
+=tcu|tcu,transmission control unit,transmission control module|tcu
+=mcu|mcu,motor control unit,motor controller|mcu
+=obc|obc,on board charger,onboard charger|obc
+=dcdc,dc dc|dcdc,dc dc|dcdc
+=pdu|pdu,power distribution unit|pdu
+=eps|eps,electric power steering|eps
+=epb|epb,electronic parking brake,electric parking brake,electrical parking brake|epb
+=acu|acu,airbag control unit,airbag control module,airbag controller|acu
+=cgw,gateway|cgw,gateway|gateway
+=tbox,t box|tbox,t box|tbox
+=dcm|dcm,door control module|dcm
+=plg,ptg|plg,ptg,power liftgate,power tailgate,electric tailgate|plg
+=tpms|tpms,tire pressure monitoring,tyre pressure monitoring|tpms
+=peps|peps,passive entry|peps
 *binario,aperto,torque,apertar|tightening torque,torque,n m|par de apriete,par
 *capacidade,quantos litros,quantidade,litros|capacity,filling|capacidad
 *intervalo,revisao,manutencao|maintenance,service interval,interval|mantenimiento
@@ -157,4 +181,4 @@ porta de carga,tomada de carga|charging port,charging socket,charging inlet|toma
 *esquerd|left|izquierd
 *direit|right|derech
 `;
-export const VAZIAS = new Set("interna interno interior externa externo exterior procura procurar encontra encontrar explica explicar instrucoes procedimento completo completa peca a o as os um uma uns umas de do da dos das no na nos nas em ao aos e ou que qual quais como onde quando quanto quantos quanta se para por com sem é e esta este isto isso ser fazer faz preciso quero saber tenho tem ha carro viatura me meu minha the of to in on for and how what is el la los las del en con cual donde omoda jaecoo passo passos ver mostra mostrar".split(" "));
+export const VAZIAS = new Set("interna interno interior externa externo exterior procura procurar encontra encontrar explica explicar instrucoes procedimento completo completa peca a o as os um uma uns umas de do da dos das no na nos nas em ao aos e ou que qual quais como onde quando quanto quantos quanta se para por com sem é e esta este isto isso ser fazer faz preciso quero saber tenho tem ha carro viatura me meu minha the of to in on for and how what is el la los las del en con cual donde omoda jaecoo passo passos ver mostra mostrar modulo modulos componente".split(" "));

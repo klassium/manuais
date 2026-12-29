@@ -9,34 +9,42 @@ export const norm = s => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""
 /* ---------- pergunta -> conceitos ---------- */
 const tipoDe = t => t.includes("tightening torque") ? "aperto" : t.includes("disassembl") ? "desmontar" : t.includes("replace") ? "desmontar" : t.includes("installation") ? "montar" : /^(front|rear|left|right)$/.test(t.find(x => /^(front|rear|left|right)$/.test(x)) || "") ? "lado" : "outra";
 const GLOSSAS = GLOSSARIO.trim().split("\n").flatMap(l => {
-  const acao = l[0] === "*", [pt, en, es, nao, vago] = l.replace("*", "").split("|");
+  const acao = l[0] === "*", exata = l[0] === "=", [pt, en, es, nao, vago] = l.replace(/^[*=]/, "").split("|");
   const termos = [...new Set([...pt.split(","), ...en.split(","), ...es.split(",")].map(x => norm(x).trim()))];
   const tipo = acao ? tipoDe(termos) : "peca", extra = nao ? { fora: nao.split(","), vagos: vago ? vago.split(",") : [] } : {};
-  return pt.split(",").map(k => ({ ks: norm(k).trim().split(" ").filter(w => !VAZIAS.has(w)), termos, tipo, peso: acao ? .45 : 1, extra }));
+  return pt.split(",").map(k => ({ ks: norm(k).trim().split(" ").filter(w => !VAZIAS.has(w)), termos, tipo, peso: acao ? .45 : 1, extra, exata }));
 }).filter(x => x.ks.length).sort((a, b) => b.ks.length - a.ks.length || b.ks.join("").length - a.ks.join("").length);
 // Posições das palavras de ks em ws, por ordem e no máximo com 2 pelo meio
-function acha(ws, ks) {
+function acha(ws, ks, exata) {
   for (let i = 0; i < ws.length; i++) {
     const pos = [];
-    for (let j = i, k = 0; j < ws.length && k < ks.length && (k === 0 ? j === i : j - pos[k - 1] <= 3); j++) if (ws[j]?.startsWith(ks[k])) { pos.push(j); k++; }
+    for (let j = i, k = 0; j < ws.length && k < ks.length && (k === 0 ? j === i : j - pos[k - 1] <= 3); j++) if (exata ? ws[j] === ks[k] : ws[j]?.startsWith(ks[k])) { pos.push(j); k++; }
     if (pos.length === ks.length) return pos;
   }
   return null;
 }
 
-// "localização bateria 12v", "onde fica o relé", "em que sítio está..."
-const PEDE_LOCAL = / (localiz\w*|locali[sz]acao|ubicacion|location|(em que |qual o )?sitio|posicao(?= d[aeo]s? )|a?onde (e que )?(se )?(fica|ficam|esta|estao|encontra|encontram|encontro|e|sao)|donde esta)(?= )/g;
-export const eLocal = gs => gs.some(g => g.tipo === "local");
+// A primeira palavra diz o que ele quer ver primeiro: "localização bcm", "esquema bcm", "funcionamento bcm"
+const PEDIDOS = {
+  local: / (localiz\w*|locali[sz]acao|ubicacion|location|(em que |qual o )?sitio|posicao(?= d[aeo]s? )|a?onde (e que )?(se )?(fica|ficam|esta|estao|encontra|encontram|encontro|e|sao)|donde esta)(?= )/g,
+  esquema: / ((esquemas?|diagramas?|circuitos?)( (eletric|electric)\w*)?( de ligac\w*)?|ligacoes (eletric|electric)\w*|pinagem|pinout|wiring diagram|circuit diagram)(?= )/g,
+  func: / (como (e que )?(funciona|funcionam|trabalha)|(?<!mau )funcionamento|principio de funcionamento)(?= )/g,
+};
+const TERMOS_PEDIDO = { local: ["location"], esquema: ["wiring diagram", "circuit diagram", "schematic"], func: ["working principle", "operation"] };
+export const pedidoDe = gs => gs.find(g => PEDIDOS[g.tipo])?.tipo;
 export function grupos(q) {
-  const local = norm(q).search(PEDE_LOCAL) >= 0, ws = norm(q).replace(PEDE_LOCAL, " ").trim().split(" ").filter(w => w && !VAZIAS.has(w)), g = [];
+  let limpa = norm(q);
+  const quer = Object.keys(PEDIDOS).map(k => [k, limpa.search(PEDIDOS[k])]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0];
+  for (const re of Object.values(PEDIDOS)) limpa = limpa.replace(re, " ");
+  const ws = limpa.trim().split(" ").filter(w => w && !VAZIAS.has(w)), g = [];
   for (const x of GLOSSAS) {
-    const pos = acha(ws, x.ks);
+    const pos = acha(ws, x.ks, x.exata);
     if (!pos) continue;
     pos.forEach(i => ws[i] = null);
     if (!g.some(y => y.termos === x.termos)) g.push({ termos: x.termos, peso: x.peso, tipo: x.tipo, ...x.extra });
   }
   for (const w of ws) if (w && w.length > 1) g.push({ termos: [w.length > 5 ? w.replace(/(oes|ao|s)$/, "") : w], peso: 1, tipo: "peca", solta: w });
-  if (local) g.push({ termos: ["location"], peso: .45, tipo: "local" });
+  if (quer) g.push({ termos: TERMOS_PEDIDO[quer], peso: .45, tipo: g.length || quer === "local" ? quer : "peca" });
   return g;
 }
 export const marcasDe = gs => {
@@ -127,6 +135,57 @@ export function criarIndice(paginas, marcadores = []) {   // paginas: [[{t,h}]] 
   return { v: VERSAO_INDICE, desv, pags: paginas.map(ls => ls.map(l => l.t).join("\n")), sec: sec.map(s => [s.t, s.p, s.topo ? 1 : 0]) };
 }
 const separa = t => t.replace(/([a-z]{3})([A-Z][a-z])/g, "$1 $2");   // "MethodPower" -> "Method Power"
+/* ---------- siglas, conforme o manual ---------- */
+const MIUDAS = new Set(["of", "and", "the", "for", "to", "in", "de", "del", "la", "y", "e", "do", "da"]);
+// "BCM" + ["Body","Control","Module","BMS",...] -> "Body Control Module"; null se as iniciais não baterem certo
+function nomeDe(sigla, ps) {
+  const ls = sigla.toLowerCase().replace(/[^a-z]/g, ""), out = []; let j = 0, falhas = 0;
+  if (ls.length < 2) return null;
+  for (const p of ps) {
+    if (!/^[A-Za-z][A-Za-z-]*$/.test(p)) return null;
+    out.push(p);
+    if (MIUDAS.has(p.toLowerCase())) { if (!j) return null; continue; }
+    const bocados = p.toLowerCase().split("-").filter(Boolean), antes = j;
+    for (const b of bocados) if (b[0] === ls[j]) j++;
+    if (j === antes && (!j || ++falhas > 1)) return null;
+    if (j === ls.length) return out.length > 1 || bocados.length > 1 ? out.join(" ") : null;
+  }
+  return null;
+}
+const SIGLA = /^[A-Z][A-Z0-9-]{1,6}$/;
+// Lê a lista de abreviaturas e também o texto corrido: "Body Control Module (BCM)" ou "BCM (Body Control Module)"
+function lerSiglas(pags) {
+  const m = new Map(), soma = (s, nome, peso) => { if (!nome) return false; const k = s.toLowerCase(), n = norm(nome).trim(); if (!m.has(k)) m.set(k, new Map()); const v = m.get(k), x = v.get(n) ?? { nome, c: 0 }; x.c += peso; v.set(n, x); return true; };
+  for (const x of pags) {
+    const t = x.t.replace(/\s+/g, " ");
+    for (const a of t.matchAll(/((?:[A-Za-z][A-Za-z-]* ){1,8})\(([A-Z][A-Z0-9-]{1,6})\)/g)) {
+      const ps = a[1].trim().split(" ");
+      for (let i = ps.length - 1; i >= 0; i--) { const n = nomeDe(a[2], ps.slice(i)); if (n && n.split(" ").length === ps.length - i) { soma(a[2], n, 1); break; } }
+    }
+    for (const a of t.matchAll(/\b([A-Z][A-Z0-9-]{1,6}) ?\(([A-Za-z][A-Za-z -]{4,70})\)/g)) soma(a[1], nomeDe(a[1], a[2].trim().split(" ")), 1);
+    // Tabela: sigla e nome na mesma linha ou em linhas seguidas, por qualquer ordem
+    const ps = t.replace(/[,:;=|]/g, " ").split(" ").filter(Boolean), pares = [];
+    ps.forEach((s, i) => { if (!SIGLA.test(s)) return; const n = nomeDe(s, ps.slice(i + 1, i + 10)); if (n) pares.push([s, n]); });
+    const lista = /\b(abbreviations?|acronyms?|abreviaturas?|siglas)\b/i.test(x.t.slice(0, 400));
+    if (lista ? pares.length > 1 : new Set(pares.map(p => p[0])).size >= 8) { x.indice = true; for (const [s, n] of pares) soma(s, n, 20); }   // a lista manda; não é página de resultados
+  }
+  return new Map([...m].map(([k, v]) => [k, [...v.values()].sort((a, b) => b.c - a.c).filter((x, i, l) => !i || (i < 3 && l[0].c < 20 && x.c >= l[0].c / 3)).map(x => x.nome)]));
+}
+// Quem escreve o nome por extenso é como se escrevesse a sigla
+export function porSigla(q, livros) {
+  let n = norm(q);
+  const nomes = livros.flatMap(({ ix }) => [...ix.siglas].flatMap(([k, l]) => l.map(x => [norm(x), k]))).sort((a, b) => b[0].length - a[0].length);
+  for (const [nome, k] of nomes) if (n.includes(nome)) n = n.replace(nome, ` ${k} `);
+  return n.trim() === norm(q).trim() ? q : n.trim();
+}
+// Junta a cada sigla o nome que ESTE manual lhe dá (vale mais do que o glossário geral)
+export function comSiglas(gs, livros) {
+  return gs.map(g => {
+    if (g.tipo !== "peca" || g.termos[0].includes(" ")) return g;
+    const k = g.solta ?? g.termos[0], nomes = [...new Set(livros.flatMap(({ ix }) => ix.siglas.get(k) ?? []))];
+    return nomes.length ? { ...g, solta: undefined, termos: [k, ...new Set(nomes.map(x => norm(x).trim()))], sigla: `${k.toUpperCase()} = ${nomes.join(" ou ")}` } : g;
+  });
+}
 export function abrirIndice(d) {
   const pags = d.pags.map(separa).map(t => ({ t, n: norm(t), indice: eIndice(t) })), N = pags.length, sec = [];
   d.sec.forEach(([t0, p, topo], i) => {
@@ -137,7 +196,7 @@ export function abrirIndice(d) {
   });
   const primeira = d.sec[0]?.[1] ?? N + 1;
   for (let p = 1; p < primeira; p++) sec.push({ t: "", n: "  ", p, fim: p });
-  return { pags, sec, desv: d.desv || 0 };
+  return { pags, sec, desv: d.desv || 0, siglas: lerSiglas(pags) };
 }
 
 /* ---------- procurar ---------- */
@@ -169,41 +228,71 @@ function fraseLocal(t, g) {
   }
   return "";
 }
-// Página a página: 1.º frases que dizem o sítio, 2.º figuras de localização, 3.º desmontagem da peça (vê-se nas imagens)
-export function procurarLocal(livros, gs, quantos = 4) {
-  const pecas = gs.filter(g => g.tipo === "peca"), base = pecas.filter(g => livros.some(({ ix }) => ix.pags.some(p => melhorConta(p.n, g)))), out = [];
-  if (!base.length) return [];
+const FALHA = /\b(dtc|troubleshoot|diagnos|fault|malfunction|open circuit|short circuit|short to|[pbcu][0-3][0-9a-f]{3}\b)/;
+const DESENHO = /\b((wiring|circuit|electrical|electric|control|connection) (schematic )?(diagram|schematic|drawing)|schematic( diagram)?|esquema electrico|diagrama electrico|wiring)\b/;
+const ELETRICO = /\b(wiring|circuit|electric|control schematic)/;
+const FICHA = /\b(pin definition|pin assignment|pin function|pinout|terminal definition|connector|terminals?)\b/;
+const LIVRO_ESQ = /wiring|circuit|schematic|esquema|el[eé]c?tric|\bewd\b/i;
+const FUNCIONA = /^[\d. ]*(\w+ ){0,5}(operation|working principle|operating principle|operation principle|principle|functions?|function description|functional description|description|overview|introduction|funcionamiento|descripcion)$/;
+const curta = l => l.length < 70;
+// Uma só passagem pelos manuais, para cada peça: onde fica, como funciona e o esquema elétrico
+export function aspetos(livros, gs) {
+  const pecas = gs.filter(g => g.tipo === "peca"), base = pecas.filter(g => livros.some(({ ix }) => ix.pags.some(p => melhorConta(p.n, g))));
+  const local = [], func = [], esquema = [];
+  if (!base.length) return { local, func, esquema };
   for (const { m, ix } of livros) {
-    const secDe = ix.pags.map(() => []);
+    const secDe = ix.pags.map(() => []), livroEsq = LIVRO_ESQ.test(m.nome || "");
     for (const s of ix.sec) for (let p = s.p; p <= Math.min(s.fim, s.p + 11); p++) secDe[p - 1].push(s);
     ix.pags.forEach((x, i) => {
       if (x.indice) return;
       const c = base.map(g => melhorConta(x.n, g)); if (!c.every(Boolean)) return;
-      const linhas = x.t.split("\n").map(l => ({ l, n: norm(l) }));
+      const linhas = x.t.split("\n").map(l => ({ l, n: norm(l) })), vezes = Math.min(...c);
       const legenda = linhas.some(({ l, n }) => l.length < 60 && /^\s*[(\[]?\d{1,2}[)\].\s-]/.test(l) && base.every(g => melhorConta(n, g)));
       const frase = base.length === 1 ? fraseLocal(x.t, base[0]) : base.map(g => fraseLocal(x.t, g)).find(f => f && base.every(g => melhorConta(norm(f), g))) || "";
+      // Capítulo escrito no topo ou no fundo de cada folha: "12 - WIRING DIAGRAM"
+      const capEsq = livroEsq || [...linhas.slice(0, 2), ...linhas.slice(-2)].some(k => curta(k.l) && DESENHO.test(k.n) && !FALHA.test(k.n));
+      const temDesenho = linhas.some(k => curta(k.l) && DESENHO.test(k.n)), temFunc = linhas.some(k => curta(k.l) && FUNCIONA.test(k.n.trim()));
       for (const s of secDe[i].length ? secDe[i] : [{ t: "", n: "  ", p: i + 1, fim: i + 1 }]) {
-        const daPeca = s.t && base.every(g => melhorConta(s.n, g)), mau = OUTRO.test(s.n);
-        const titLocal = TIT_LOCAL.test(s.n) && !FALSO_LOCAL.test(s.n);
-        let v = 0, nivel = 0;
-        if (frase) { v = 30; nivel = 3; }
-        else if (titLocal && !mau) { v = 18; nivel = 2; }
-        else if (daPeca && RETIRAR.test(s.n) && !mau) { v = 10; nivel = 1; }
-        else if (daPeca && !mau && linhas.some(k => k.l.length < 60 && RETIRAR.test(k.n.trim()))) { v = 8; nivel = 1; }
-        if (!nivel) continue;
-        v += (daPeca ? 5 : 0) + (legenda ? 4 : 0) + Math.min(3, Math.min(...c)) - (mau ? 4 : 0);
-        const p = nivel === 1 ? s.p : i + 1;
-        out.push({ m, p, fim: nivel === 1 ? Math.min(s.fim, p + 3) : p, titulo: s.t.replace(/^[\d.]+\s*(?=\D)/, ""), certo: true, local: nivel, frase, trecho: frase, s: v, x: ix.pags[p - 1] });
+        const daPeca = !!s.t && base.every(g => melhorConta(s.n, g)), mau = OUTRO.test(s.n), falha = FALHA.test(s.n), titEsq = DESENHO.test(s.n) && !falha, cap = capEsq && !falha;
+        const poe = (lista, nivel, v, p, fim, extra) => lista.push({ m, p, fim, titulo: s.t.replace(/^[\d.]+\s*(?=\D)/, ""), certo: true, nivel, s: v, x: ix.pags[p - 1], ...extra });
+        // Onde fica: 1.º frase que diz o sítio, 2.º figura de localização, 3.º desmontagem (vê-se nas imagens)
+        const titLocal = TIT_LOCAL.test(s.n) && !FALSO_LOCAL.test(s.n) && !DESENHO.test(s.n);
+        let n = 0, v = 0;
+        if (frase) { v = 30; n = 3; }
+        else if (titLocal && !mau) { v = 18; n = 2; }
+        else if (daPeca && !mau && RETIRAR.test(s.n)) { v = 10; n = 1; }
+        else if (daPeca && !mau && linhas.some(k => k.l.length < 60 && RETIRAR.test(k.n.trim()))) { v = 8; n = 1; }
+        if (n) poe(local, n, v + (daPeca ? 5 : 0) + (legenda ? 4 : 0) + Math.min(3, vezes) - (mau ? 4 : 0), n === 1 ? s.p : i + 1, n === 1 ? Math.min(s.fim, s.p + 3) : i + 1, { frase, trecho: frase });
+        // Esquema elétrico: 3 = esquema da peça, 2 = esquema onde ela aparece, 1 = só a ficha e os pinos
+        n = 0; v = Math.min(5, vezes) + (ELETRICO.test(s.n) || cap ? 3 : 0) - (falha ? 5 : 0);
+        if ((titEsq || cap) && daPeca) { v += 30; n = 3; }
+        else if (titEsq || cap) { v += 20; n = 2; }
+        else if (temDesenho) { v += daPeca ? 16 : 10; n = 2; }
+        else if (FICHA.test(s.n) && !falha) { v += daPeca ? 8 : 4; n = 1; }
+        if (n) poe(esquema, n, v, n === 3 ? s.p : i + 1, n === 3 ? Math.min(s.fim, s.p + 5) : i + 1);
+        // Como funciona
+        const titFunc = FUNCIONA.test(s.n.trim());
+        if (!falha && !titEsq && !cap && (daPeca || titFunc) && (titFunc || temFunc))
+          poe(func, daPeca ? 2 : 1, (daPeca ? 20 : 6) + (titFunc && daPeca ? 6 : 0) + Math.min(5, vezes), i + 1, Math.min(s.fim, i + 2));
       }
     });
   }
-  return semRepetir(out, quantos);
+  return { local: semRepetir(local, 4), func: semRepetir(func, 3), esquema: semRepetir(esquema, 4) };
 }
+// Ordem em que as coisas aparecem, conforme a palavra que ele escreveu
+const ORDEM = { local: ["local", "func", "esquema"], esquema: ["esquema", "local", "func"], func: ["func", "local", "esquema"] };
 
 export function procurarSeccoes(livros, gs, quantos = 6) {   // livros: [{m, ix}]
-  if (eLocal(gs)) {
-    const resto = procurarSeccoes(livros, gs.filter(g => g.tipo !== "local"), quantos), l = procurarLocal(livros, gs), ja = new Set(l.map(r => r.m.id + ":" + r.p));
-    return [...l, ...resto.filter(r => !ja.has(r.m.id + ":" + r.p))].slice(0, quantos);
+  const quer = pedidoDe(gs);
+  if (quer) {
+    const resto = procurarSeccoes(livros, gs.filter(g => g.tipo !== quer), quantos), a = aspetos(livros, gs), ja = new Set(), out = [];
+    const junta = (r, tipo) => { const k = r?.m.id + ":" + r?.p; if (r && !ja.has(k)) { ja.add(k); out.push({ ...r, tipo }); } };
+    if (!a[quer].length) junta(resto[0], "outra");     // não há o que ele pediu: abre com o mais próximo
+    // Nos outros aspetos não vale repetir a página que já abriu
+    for (const t of ORDEM[quer]) junta(a[t].find(r => !ja.has(r.m.id + ":" + r.p)), t);
+    for (const r of a[quer].slice(1)) junta(r, quer);
+    for (const r of resto) junta(r, "outra");
+    return out.slice(0, quantos + 2);
   }
   if (!gs.length) return [];
   const pecas = gs.filter(g => g.tipo === "peca"), acoes = gs.filter(g => g.tipo !== "peca"); let base = pecas.length ? pecas : gs;
